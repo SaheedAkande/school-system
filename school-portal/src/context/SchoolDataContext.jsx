@@ -1,30 +1,51 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useLocalStorage } from "../hooks/useLocalStorage.js";
-import { buildResults } from "../lib/grading.js";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const SchoolDataContext = createContext(null);
 
+// One helper for every call to our API
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed (status " + response.status + ")");
+  }
+  return data;
+}
+
+function sendJson(method, body) {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  };
+}
+
+async function loadAll() {
+  const [schoolData, studentData] = await Promise.all([
+    request("/api/school"),
+    request("/api/students")
+  ]);
+  return { school: schoolData.school, students: studentData.students };
+}
+
 export function SchoolDataProvider({ children }) {
-  const [seedStudents, setSeedStudents] = useState([]);
   const [school, setSchool] = useState({ name: "My School", term: "" });
+  const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [addedStudents, setAddedStudents] = useLocalStorage("school-added-students", []);
 
-  // Load the class list once, when the app starts
+  // Load everything once, when the app starts
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
-        const response = await fetch("/data/students.json");
-        if (!response.ok) {
-          throw new Error("Could not load students (status " + response.status + ")");
-        }
-        const data = await response.json();
+        const data = await loadAll();
         if (!cancelled) {
-          setSeedStudents(data.students);
-          setSchool({ name: data.school, term: data.term });
+          setSchool(data.school);
+          setResults(data.students);
         }
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -39,19 +60,20 @@ export function SchoolDataProvider({ children }) {
     };
   }, []);
 
-  // Rank everyone. Recalculated only when the data changes.
-  const results = useMemo(
-    () => buildResults([...seedStudents, ...addedStudents]),
-    [seedStudents, addedStudents]
-  );
-
-  function addStudent(name, scores) {
-    const student = { id: "u" + Date.now(), name: name.trim(), scores, added: true };
-    setAddedStudents((current) => [...current, student]);
+  async function reload() {
+    const data = await loadAll();
+    setSchool(data.school);
+    setResults(data.students);
   }
 
-  function deleteStudent(id) {
-    setAddedStudents((current) => current.filter((student) => student.id !== id));
+  async function addStudent(name, scores) {
+    await request("/api/students", sendJson("POST", { name, scores }));
+    await reload();
+  }
+
+  async function deleteStudent(id) {
+    await request("/api/students/" + id, { method: "DELETE" });
+    await reload();
   }
 
   const value = { school, results, loading, error, addStudent, deleteStudent };

@@ -41,11 +41,9 @@ export default function BroadsheetTable({ students, onDelete }) {
 <td>{student.grade}</td>
 <td>{student.remark}</td>
 <td>
-                {student.added && (
 <button className="link-button" onClick={() => onDelete(student.id)}>
-                    Delete
+                  Delete
 </button>
-                )}
 </td>
 </tr>
           ))}

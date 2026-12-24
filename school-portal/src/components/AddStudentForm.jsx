@@ -10,7 +10,7 @@ export default function AddStudentForm({ onAdd }) {
     setScores((current) => current.map((s, i) => (i === index ? value : s)));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const numbers = scores.map((s) => (s === "" ? NaN : Number(s)));
@@ -20,10 +20,14 @@ export default function AddStudentForm({ onAdd }) {
       return;
     }
 
-    onAdd(name, numbers);
-    setName("");
-    setScores(SUBJECTS.map(() =>""));
-    setError("");
+    try {
+      await onAdd(name, numbers);
+      setName("");
+      setScores(SUBJECTS.map(() =>""));
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   return (

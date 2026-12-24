@@ -9,11 +9,21 @@ import AddStudentForm from "../components/AddStudentForm.jsx";
 export default function BroadsheetPage() {
   const { school, results, loading, error, addStudent, deleteStudent } = useSchoolData();
   const [search, setSearch] = useState("");
+  const [actionError, setActionError] = useState("");
 
   if (loading) return <p className="container">Loading...</p>;
   if (error) return <p className="container error">{error}</p>;
 
-  // Rank first (done in the context), then filter what is shown
+  async function handleDelete(id) {
+    try {
+      setActionError("");
+      await deleteStudent(id);
+    } catch (err) {
+      setActionError(err.message);
+    }
+  }
+
+  // The server already ranked everyone. We only filter what is shown.
   const term = search.trim().toLowerCase();
   const visible = results.filter((student) => student.name.toLowerCase().includes(term));
 
@@ -26,7 +36,8 @@ export default function BroadsheetPage() {
 
 <StatsRow stats={classStats(results)} />
 <SearchBox value={search} onChange={setSearch} />
-<BroadsheetTable students={visible} onDelete={deleteStudent} />
+<BroadsheetTable students={visible} onDelete={handleDelete} />
+<p className="error">{actionError}</p>
 
 <h2 className="section-gap">Add a student</h2>
 <AddStudentForm onAdd={addStudent} />

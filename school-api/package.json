@@ -1,4 +1,3 @@
-
 {
   "name": "school-api",
   "version": "1.0.0",
@@ -7,9 +6,12 @@
   "scripts": {
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node --env-file=.env src/server.js",
-    "test": "node --test --test-reporter=spec"
+    "migrate": "node --env-file=.env src/db/migrateCli.js",
+    "seed": "node --env-file=.env src/db/seedCli.js",
+    "test": "node --env-file=.env --test --test-concurrency=1 --test-reporter=spec"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.1.0",
+    "pg": "^8.16.0"
   }
 }

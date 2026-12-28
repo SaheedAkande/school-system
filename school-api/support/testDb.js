@@ -5,6 +5,10 @@ import { config } from "../src/config.js";
 import { createPool } from "../src/db/pool.js";
 import { migrate } from "../src/db/migrate.js";
 import { seedDatabase } from "../src/db/seed.js";
+import { seedDemoUsers } from "../src/db/seedDemoUsers.js";
+ 
+// Password hashing is deliberately slow. In tests we make it fast.
+process.env.SCRYPT_N = process.env.SCRYPT_N || "4096";
  
 export async function createTestPool() {
   const url = process.env.TEST_DATABASE_URL;
@@ -22,14 +26,15 @@ export async function createTestPool() {
   return pool;
 }
  
-// Empties every table, then loads the seed data again
+// Empties every table, then loads the seed and the demo accounts again
 export async function resetAndSeed(pool) {
   const tables = [
-    "scores", "parent_students", "students", "users",
+    "sessions", "scores", "parent_students", "students", "users",
     "subjects", "classes", "terms", "schools"
   ];
   for (const table of tables) {
     await pool.query("DELETE FROM " + table);
   }
   await seedDatabase(pool, { seedPath: config.seedPath, schoolSlug: config.schoolSlug });
+  await seedDemoUsers(pool, { schoolSlug: config.schoolSlug });
 }

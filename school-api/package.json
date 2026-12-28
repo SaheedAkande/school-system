@@ -8,7 +8,8 @@
     "start": "node --env-file=.env src/server.js",
     "migrate": "node --env-file=.env src/db/migrateCli.js",
     "seed": "node --env-file=.env src/db/seedCli.js",
-    "test": "node --env-file=.env --test --test-concurrency=1 --test-reporter=spec"
+    "test": "node --env-file=.env --test --test-concurrency=1 --test-reporter=spec",
+    "seed:demo": "node --env-file=.env src/db/seedDemoUsersCli.js"
   },
   "dependencies": {
     "express": "^5.1.0",

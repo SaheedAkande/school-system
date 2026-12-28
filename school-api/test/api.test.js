@@ -1,35 +1,32 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import os from "node:os";
-import path from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
 import { createApp } from "../src/app.js";
 import { createStudentStore } from "../src/store/studentStore.js";
+import { createTestPool, resetAndSeed } from "../support/testDb.js";
 import { config } from "../src/config.js";
-
+ 
 const CLIENT = "http://localhost:5173";
 let server;
 let baseUrl;
-let tempDir;
-
+let pool;
+ 
 before(async () => {
-  tempDir = await mkdtemp(path.join(os.tmpdir(), "school-api-"));
-  const store = createStudentStore({
-    dbPath: path.join(tempDir, "db.json"),
-    seedPath: config.seedPath
-  });
+  pool = await createTestPool();
+  await resetAndSeed(pool);
+ 
+  const store = createStudentStore({ pool, schoolSlug: config.schoolSlug });
   await store.init();
-
+ 
   const app = createApp({ store, clientOrigin: CLIENT, logRequests: false });
   await new Promise((resolve) => {
     server = app.listen(0, resolve); // port 0 = pick any free port
   });
   baseUrl = "http://localhost:" + server.address().port;
 });
-
+ 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  await rm(tempDir, { recursive: true, force: true });
+  await pool.end();
 });
 
 // A small helper so each test stays short

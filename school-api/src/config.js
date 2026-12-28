@@ -10,5 +10,7 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL,
   schoolSlug: process.env.SCHOOL_SLUG || "my-school",
   migrationsDir: path.join(root, "migrations"),
-  seedPath: path.join(root, "data", "seed.json")
+  seedPath: path.join(root, "data", "seed.json"),
+  sessionHours: Number(process.env.SESSION_HOURS) || 8,
+  cookieSecure: process.env.COOKIE_SECURE === "true"
 };

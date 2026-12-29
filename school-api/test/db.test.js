@@ -36,12 +36,12 @@ test("a negative score is rejected by the database", async () => {
  
 test("a student cannot have two scores for the same subject and term", async () => {
   const row = (await pool.query(
-    "SELECT subject_id, term_id FROM scores WHERE student_id = 's1' LIMIT 1"
+        "SELECT school_id, subject_id, term_id FROM scores WHERE student_id = 's1' LIMIT 1"
   )).rows[0];
   await assert.rejects(() =>
     pool.query(
-      "INSERT INTO scores (student_id, subject_id, term_id, value) VALUES ($1, $2, $3, 50)",
-      ["s1", row.subject_id, row.term_id]
+      "INSERT INTO scores (school_id, student_id, subject_id, term_id, value) VALUES ($1, $2, $3, $4, 50)",
+[row.school_id, "s1", row.subject_id, row.term_id]
     )
   );
 });
@@ -57,11 +57,11 @@ test("a subject that has scores cannot be deleted (restrict)", async () => {
 });
  
 test("a score cannot point at a student that does not exist", async () => {
-  const row = (await pool.query("SELECT subject_id, term_id FROM scores LIMIT 1")).rows[0];
+    const row = (await pool.query("SELECT school_id, subject_id, term_id FROM scores LIMIT 1")).rows[0];
   await assert.rejects(() =>
     pool.query(
-      "INSERT INTO scores (student_id, subject_id, term_id, value) VALUES ('ghost', $1, $2, 50)",
-      [row.subject_id, row.term_id]
+      "INSERT INTO scores (school_id, student_id, subject_id, term_id, value) VALUES ($1, 'ghost', $2, $3, 50)",
+[row.school_id, row.subject_id, row.term_id]
     )
   );
 });

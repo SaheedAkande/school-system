@@ -1,36 +1,33 @@
-
 import { test, before, after, beforeEach } from "node:test";
-
 import assert from "node:assert/strict";
-
 import { createStudentStore } from "../src/store/studentStore.js";
-
+import { createSchoolStore } from "../src/store/schoolStore.js";
 import { config } from "../src/config.js";
-
 import { createTestPool, resetAndSeed } from "../support/testDb.js";
-
+ 
 let pool;
-
+ 
 before(async () => {
   pool = await createTestPool();
 });
-
+ 
 after(async () => {
   await pool.end();
 });
-
+ 
 // Every test starts from the same clean, seeded database
-
 beforeEach(async () => {
   await resetAndSeed(pool);
 });
-
-function newStore() {
-  return createStudentStore({ pool, schoolSlug: config.schoolSlug });
+ 
+// A store locked to one school, found by its code
+async function storeFor(slug = config.demoSchoolSlug) {
+  const school = await createSchoolStore({ pool }).findBySlug(slug);
+  return createStudentStore({ pool }).forSchool(school.id);
 }
 
 test("the store starts with the 8 seed students and their scores", async () => {
-  const students = await newStore().listStudents();
+  const students = await (await storeFor()).listStudents();
 
   assert.equal(students.length, 8);
 
@@ -42,18 +39,18 @@ test("the store starts with the 8 seed students and their scores", async () => {
 });
 
 test("getSchool returns the school name and current term", async () => {
-  const school = await newStore().getSchool();
+  const school = await (await storeFor()).getSchool();
 
   assert.deepEqual(school, { name: "My School", term: "First Term" });
 });
 
 test("changes are saved, and a brand new store sees them", async () => {
-  await newStore().createStudent({
+  await (await storeFor()).createStudent({
     name: "Ada Lovelace",
     scores: [90, 90, 90, 90, 90]
   });
 
-  const students = await newStore().listStudents();
+  const students = await (await storeFor()).listStudents();
 
   assert.equal(students.length, 9);
 
@@ -61,7 +58,7 @@ test("changes are saved, and a brand new store sees them", async () => {
 });
 
 test("update and delete report whether the student existed", async () => {
-  const store = newStore();
+  const store = await storeFor();
 
   const updated = await store.updateStudent("s1", {
     name: "Amina K.",
@@ -84,10 +81,14 @@ test("update and delete report whether the student existed", async () => {
   assert.equal(await store.deleteStudent("s1"), false);
 });
 
-test("a store for a school that does not exist refuses to start", async () => {
-  const store = createStudentStore({ pool, schoolSlug: "no-such-school" });
-
-  await assert.rejects(() => store.init(), /not found/);
+test("a store for a school that does not exist refuses to work", async () => {
+  const store = createStudentStore({ pool }).forSchool("no-such-school-id");
+  await assert.rejects(() => store.listStudents(), /not found/);
+});
+ 
+test("a store cannot be created without a school id", () => {
+  assert.throws(() => createStudentStore({ pool }).forSchool(""), /school id is required/);
+  assert.throws(() => createStudentStore({ pool }).forSchool(undefined), /school id is required/);
 });
 
 test("one school can never see or delete another school's students", async () => {
@@ -103,7 +104,7 @@ test("one school can never see or delete another school's students", async () =>
     ["x1", other.rows[0].id, "Outsider"]
   );
 
-  const store = newStore();
+  const store = await storeFor();
 
   const students = await store.listStudents();
 
@@ -127,7 +128,7 @@ test("one school can never see or delete another school's students", async () =>
 });
 
 test("a failed create leaves nothing half-saved (transaction)", async () => {
-  const store = newStore();
+  const store = await storeFor();
 
   // 101 breaks the CHECK rule on scores, AFTER the student row was inserted
 

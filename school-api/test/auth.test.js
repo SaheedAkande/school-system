@@ -21,7 +21,7 @@ beforeEach(async () => {
 const ADMIN = ["admin@myschool.test", "ChangeMe-Admin-1"];
  
 test("logging in sets a locked-down cookie and returns the user, never the hash", async () => {
-  const res = await app.call("POST", "/api/auth/login", { body: { email: ADMIN[0], password: ADMIN[1] } });
+  const res = await app.call("POST", "/api/auth/login", {body: { school: "my-school", email: ADMIN[0], password: ADMIN[1] } });
   assert.equal(res.status, 200);
   assert.equal(res.body.user.email, "admin@myschool.test");
   assert.equal(res.body.user.role, "admin");
@@ -37,17 +37,17 @@ test("logging in sets a locked-down cookie and returns the user, never the hash"
 });
  
 test("the email is matched ignoring upper and lower case", async () => {
-  const res = await app.call("POST", "/api/auth/login", { body: { email: "ADMIN@MySchool.test", password: ADMIN[1] } });
+  const res = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: ADMIN[0], password: ADMIN[1] } });
   assert.equal(res.status, 200);
 });
  
 test("wrong password and unknown email give the SAME vague answer", async () => {
-  const wrong = await app.call("POST", "/api/auth/login", { body: { email: ADMIN[0], password: "not-the-password" } });
-  const unknown = await app.call("POST", "/api/auth/login", { body: { email: "nobody@myschool.test", password: "whatever-123" } });
+ const wrong = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: ADMIN[0], password: "not-the-password" } });
+const unknown = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "nobody@myschool.test", password: "whatever-123" } });
   assert.equal(wrong.status, 401);
   assert.equal(unknown.status, 401);
   assert.deepEqual(wrong.body, unknown.body);
-  assert.equal(wrong.body.error, "Incorrect email or password");
+  assert.equal(wrong.body.error, "Incorrect school code, email or password");
   assert.equal(wrong.setCookie.length, 0);
 });
  
@@ -114,16 +114,16 @@ test("a deactivated user is signed out immediately and cannot sign back in", asy
   assert.equal(off.status, 200);
  
   assert.equal((await app.call("GET", "/api/auth/me", { cookie: teacher })).status, 401);
-  const again = await app.call("POST", "/api/auth/login", { body: { email: "ada@myschool.test", password: "ChangeMe-Teacher-1" } });
+  const again = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "ada@myschool.test", password: "ChangeMe-Teacher-1" } });
   assert.equal(again.status, 401);
 });
  
 test("too many wrong passwords locks the account for a while, even for the right one", async () => {
   for (let i = 0; i < 3; i++) {
-    const res = await app.call("POST", "/api/auth/login", { body: { email: "khan@myschool.test", password: "wrong-password-" + i } });
+    const res = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "khan@myschool.test", password: "wrong-password-" + i } });
     assert.equal(res.status, 401);
   }
-  const locked = await app.call("POST", "/api/auth/login", { body: { email: "khan@myschool.test", password: "ChangeMe-Parent-1" } });
+  const locked = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "khan@myschool.test", password: "ChangeMe-Parent-1" } });
   assert.equal(locked.status, 429);
   assert.ok(Number(locked.headers.get("retry-after")) > 0);
   assert.equal(locked.setCookie.length, 0);
@@ -140,9 +140,9 @@ test("changing your password: needs the old one, rules apply, old password stops
   const ok = await change({ currentPassword: "ChangeMe-Student-1", newPassword: "A-brand-new-password-9" });
   assert.equal(ok.status, 200);
  
-  const oldLogin = await app.call("POST", "/api/auth/login", { body: { email: "amina@myschool.test", password: "ChangeMe-Student-1" } });
+  const oldLogin = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "amina@myschool.test", password: "ChangeMe-Student-1" } });
   assert.equal(oldLogin.status, 401);
-  const newLogin = await app.call("POST", "/api/auth/login", { body: { email: "amina@myschool.test", password: "A-brand-new-password-9" } });
+  const newLogin = await app.call("POST", "/api/auth/login", { body: { school: "my-school", email: "amina@myschool.test", password: "A-brand-new-password-9" } });
   assert.equal(newLogin.status, 200);
 });
  

@@ -1,3 +1,6 @@
 node_modules/
 .env
 .DS_Store
+# Local database and recovery backups
+school-api/school-backup.sql
+school-api-recovery-backup/

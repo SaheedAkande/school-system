@@ -29,9 +29,9 @@ export async function seedDemoUsers(pool, { schoolSlug }) {
     created += 1;
     if (user.role === "parent") {
       await pool.query(
-        "INSERT INTO parent_students (parent_id, student_id) VALUES ($1, $2)",
-        [result.rows[0].id, user.studentId]
-      );
+  "INSERT INTO parent_students (school_id, parent_id, student_id) VALUES ($1, $2, $3)",
+  [schoolId, result.rows[0].id, user.studentId]
+);
     }
   }
   return created;

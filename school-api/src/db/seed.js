@@ -41,9 +41,9 @@ export async function seedDatabase(pool, { seedPath, schoolSlug }) {
       );
       for (let i = 0; i < subjectIds.length; i++) {
         await client.query(
-          "INSERT INTO scores (student_id, subject_id, term_id, value) VALUES ($1, $2, $3, $4)",
-          [student.id, subjectIds[i], termId, student.scores[i]]
-        );
+  "INSERT INTO scores (school_id, student_id, subject_id, term_id, value) VALUES ($1, $2, $3, $4, $5)",
+  [schoolId, student.id, subjectIds[i], termId, student.scores[i]]
+);
       }
     }
  

@@ -1,8 +1,8 @@
 // Starts the whole API on a free port, backed by the test database.
 import http from "node:http";
 import { createApp } from "../src/app.js";
-import { config } from "../src/config.js";
 import { createLoginLimiter } from "../src/auth/loginLimiter.js";
+import { createSchoolStore } from "../src/store/schoolStore.js";
 import { createSessionStore } from "../src/store/sessionStore.js";
 import { createStudentStore } from "../src/store/studentStore.js";
 import { createUserStore } from "../src/store/userStore.js";
@@ -13,22 +13,16 @@ export const CLIENT = "http://localhost:5173";
 export async function startTestApp({ makeLimiter = () => createLoginLimiter() } = {}) {
   const pool = await createTestPool();
  
-  // The stores remember the school's id. Resetting the database creates a
-  // NEW school row, so after every reset we build fresh stores and a fresh app.
+  // Resetting the database creates NEW school rows with new ids. The stores
+  // remember things per school, so after every reset we build fresh ones.
   let handler;
-  async function reset() {
-    await resetAndSeed(pool);
- 
-    const store = createStudentStore({ pool, schoolSlug: config.schoolSlug });
-    const userStore = createUserStore({ pool, schoolSlug: config.schoolSlug });
-    const sessionStore = createSessionStore({ pool });
-    await store.init();
-    await userStore.init();
- 
+  async function reset(options) {
+    await resetAndSeed(pool, options);
     handler = createApp({
-      store,
-      userStore,
-      sessionStore,
+      schoolStore: createSchoolStore({ pool }),
+      studentStore: createStudentStore({ pool }),
+      userStore: createUserStore({ pool }),
+      sessionStore: createSessionStore({ pool }),
       clientOrigin: CLIENT,
       limiter: makeLimiter(),
       logRequests: false
@@ -61,11 +55,11 @@ export async function startTestApp({ makeLimiter = () => createLoginLimiter() } 
     };
   }
  
-  // Signs in and returns the cookie to send on later requests, like "sid=abc"
-  async function login(email, password) {
-    const res = await call("POST", "/api/auth/login", { body: { email, password } });
+  // Signs in to a school and returns the cookie to send later, like "sid=abc"
+  async function login(email, password, school = "my-school") {
+    const res = await call("POST", "/api/auth/login", { body: { school, email, password } });
     if (res.status !== 200) {
-      throw new Error("Login failed for " + email + ": " + res.status);
+      throw new Error("Login failed for " + email + " at " + school + ": " + res.status);
     }
     return res.setCookie[0].split(";")[0];
   }

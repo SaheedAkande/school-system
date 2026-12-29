@@ -7,7 +7,7 @@ const pool = createPool(config.databaseUrl);
 try {
   const seeded = await seedDatabase(pool, {
     seedPath: config.seedPath,
-    schoolSlug: config.schoolSlug
+    schoolSlug: config.demoSchoolSlug
   });
   console.log(seeded ? "Seeded the database." : "Already seeded. Nothing to do.");
 } finally {

@@ -8,9 +8,11 @@ export const config = {
   port: Number(process.env.PORT) || 3001,
   clientOrigin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
   databaseUrl: process.env.DATABASE_URL,
-  schoolSlug: process.env.SCHOOL_SLUG || "my-school",
   migrationsDir: path.join(root, "migrations"),
   seedPath: path.join(root, "data", "seed.json"),
   sessionHours: Number(process.env.SESSION_HOURS) || 8,
-  cookieSecure: process.env.COOKIE_SECURE === "true"
+  cookieSecure: process.env.COOKIE_SECURE === "true",
+  // Only used by the seed scripts and tests that build the sample school.
+  // The running server does not know about any particular school.
+  demoSchoolSlug: "my-school"
 };

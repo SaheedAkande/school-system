@@ -3,8 +3,8 @@ import { hashToken } from "../auth/tokens.js";
 import { HttpError } from "../utils/httpError.js";
  
 // Runs on EVERY request. If the cookie holds a valid session, it puts the
-// signed-in user on req.user. Otherwise req.user is null. It never rejects:
-// deciding whether a route needs a user is the next middleware's job.
+// signed-in user on req.user (including WHICH SCHOOL they belong to).
+// Otherwise req.user is null. It never rejects anyone itself.
 export function sessionLoader({ sessionStore, userStore }) {
   return async function loadSession(req, res, next) {
     req.user = null;
@@ -15,12 +15,27 @@ export function sessionLoader({ sessionStore, userStore }) {
       const tokenHash = hashToken(token);
       const userId = await sessionStore.findUserId(tokenHash);
       if (userId) {
-        const user = await userStore.getById(userId);
+        const user = await userStore.getByIdUnscoped(userId);
         if (user && user.isActive) {
           req.user = user;
           req.sessionHash = tokenHash;
         }
       }
+    }
+    next();
+  };
+}
+ 
+// Gives every signed-in request its own data access, LOCKED to the person's
+// school. After this, routes use req.db.students and req.db.users and never
+// handle a school id themselves. They cannot forget to filter by school.
+export function attachTenant({ studentStore, userStore }) {
+  return function tenant(req, res, next) {
+    if (req.user) {
+      req.db = {
+        students: studentStore.forSchool(req.user.schoolId),
+        users: userStore.forSchool(req.user.schoolId)
+      };
     }
     next();
   };

@@ -17,21 +17,21 @@ function parseStudentBody(body) {
   return { name: name.trim(), scores };
 }
  
-export function studentsRouter(store) {
+export function studentsRouter() {
   const router = express.Router();
  
   // Every route below needs a signed-in user
   router.use(requireAuth);
  
   // Rank everyone, then pick one student out of the ranked list
-  async function findRanked(id) {
-    const ranked = buildResults(await store.listStudents());
+  async function findRanked(req, id) {
+    const ranked = buildResults(await req.db.students.listStudents());
     return ranked.find((student) => student.id === id) ?? null;
   }
  
   // GET /api/students  and  GET /api/students?search=mei      (staff only)
   router.get("/", requireRole("admin", "teacher"), async (req, res) => {
-    const ranked = buildResults(await store.listStudents());
+    const ranked = buildResults(await req.db.students.listStudents());
     const term = String(req.query.search ?? "").trim().toLowerCase();
     const students = term
       ? ranked.filter((student) => student.name.toLowerCase().includes(term))
@@ -45,27 +45,27 @@ export function studentsRouter(store) {
     if (!canViewStudent(req.user, req.params.id)) {
       throw new HttpError(404, "Student not found");
     }
-    const student = await findRanked(req.params.id);
+    const student = await findRanked(req, req.params.id);
     if (!student) throw new HttpError(404, "Student not found");
     res.json({ student });
   });
  
   // POST /api/students                                          (staff only)
   router.post("/", requireRole("admin", "teacher"), async (req, res) => {
-    const created = await store.createStudent(parseStudentBody(req.body));
-    res.status(201).json({ student: await findRanked(created.id) });
+    const created = await req.db.students.createStudent(parseStudentBody(req.body));
+    res.status(201).json({ student: await findRanked(req, created.id) });
   });
  
   // PUT /api/students/s3                                        (staff only)
   router.put("/:id", requireRole("admin", "teacher"), async (req, res) => {
-    const updated = await store.updateStudent(req.params.id, parseStudentBody(req.body));
+    const updated = await req.db.students.updateStudent(req.params.id, parseStudentBody(req.body));
     if (!updated) throw new HttpError(404, "Student not found");
-    res.json({ student: await findRanked(updated.id) });
+    res.json({ student: await findRanked(req, updated.id) });
   });
  
   // DELETE /api/students/s3                                     (admin only)
   router.delete("/:id", requireRole("admin"), async (req, res) => {
-    const removed = await store.deleteStudent(req.params.id);
+    const removed = await req.db.students.deleteStudent(req.params.id);
     if (!removed) throw new HttpError(404, "Student not found");
     res.status(204).end();
   });

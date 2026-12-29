@@ -1,5 +1,6 @@
 import express from "express";
 import { ROLES } from "../auth/permissions.js";
+import { publicUser } from "../auth/publicUser.js";
 import { hashPassword, validatePassword } from "../auth/passwords.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { HttpError } from "../utils/httpError.js";
@@ -39,25 +40,25 @@ function parseNewUser(body) {
 }
  
 // Everything in this file is for administrators only
-export function usersRouter({ userStore }) {
+export function usersRouter() {
   const router = express.Router();
   router.use(requireAuth, requireRole("admin"));
  
   router.get("/", async (req, res) => {
-    res.json({ users: await userStore.list() });
+    res.json({ users: (await req.db.users.list()).map(publicUser) });
   });
  
   router.post("/", async (req, res) => {
     const input = parseNewUser(req.body);
  
-    if (await userStore.emailExists(input.email)) {
+    if (await req.db.users.emailExists(input.email)) {
       throw new HttpError(409, "That email is already in use");
     }
-    if (input.studentId && !(await userStore.studentExists(input.studentId))) {
+    if (input.studentId && !(await req.db.users.studentExists(input.studentId))) {
       throw new HttpError(400, "That student does not exist");
     }
  
-    const id = await userStore.create({
+    const id = await req.db.users.create({
       name: input.name,
       email: input.email,
       role: input.role,
@@ -65,7 +66,7 @@ export function usersRouter({ userStore }) {
       mustChangePassword: true, // the admin knows this password, so the user must replace it
       studentId: input.studentId
     });
-    res.status(201).json({ user: await userStore.getById(id) });
+    res.status(201).json({ user: publicUser(await req.db.users.getById(id)) });
   });
  
   router.post("/:id/active", async (req, res) => {
@@ -76,22 +77,22 @@ export function usersRouter({ userStore }) {
     if (req.params.id === req.user.id && active === false) {
       throw new HttpError(400, "You cannot deactivate your own account");
     }
-    const found = await userStore.setActive(req.params.id, active);
+    const found = await req.db.users.setActive(req.params.id, active);
     if (!found) throw new HttpError(404, "User not found");
-    res.json({ user: await userStore.getById(req.params.id) });
+    res.json({ user: publicUser(await req.db.users.getById(req.params.id)) });
   });
  
   router.post("/:id/children", async (req, res) => {
     const { studentId } = req.body ?? {};
-    const parent = await userStore.getById(req.params.id);
+    const parent = await req.db.users.getById(req.params.id);
     if (!parent || parent.role !== "parent") {
       throw new HttpError(404, "Parent not found");
     }
-    if (typeof studentId !== "string" || !(await userStore.studentExists(studentId))) {
+    if (typeof studentId !== "string" || !(await req.db.users.studentExists(studentId))) {
       throw new HttpError(400, "That student does not exist");
     }
-    await userStore.addChild(parent.id, studentId);
-    res.json({ user: await userStore.getById(parent.id) });
+    await req.db.users.addChild(parent.id, studentId);
+    res.json({ user: publicUser(await req.db.users.getById(parent.id)) });
   });
  
   return router;

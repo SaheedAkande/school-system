@@ -1,18 +1,12 @@
 import { createApp } from "./app.js";
 import { createPool } from "./db/pool.js";
-import { createSchoolStore } from "./store/schoolStore.js";
-import { createSessionStore } from "./store/sessionStore.js";
-import { createStudentStore } from "./store/studentStore.js";
-import { createUserStore } from "./store/userStore.js";
+import { createStores } from "./store/index.js";
 import { config } from "./config.js";
  
 const pool = createPool(config.databaseUrl);
  
 const app = createApp({
-  schoolStore: createSchoolStore({ pool }),
-  studentStore: createStudentStore({ pool }),
-  userStore: createUserStore({ pool }),
-  sessionStore: createSessionStore({ pool }),
+  stores: createStores(pool),
   clientOrigin: config.clientOrigin,
   sessionHours: config.sessionHours,
   cookieSecure: config.cookieSecure

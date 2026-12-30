@@ -29,12 +29,17 @@ export function sessionLoader({ sessionStore, userStore }) {
 // Gives every signed-in request its own data access, LOCKED to the person's
 // school. After this, routes use req.db.students and req.db.users and never
 // handle a school id themselves. They cannot forget to filter by school.
-export function attachTenant({ studentStore, userStore }) {
+export function attachTenant(stores) {
   return function tenant(req, res, next) {
     if (req.user) {
+      const id = req.user.schoolId;
       req.db = {
-        students: studentStore.forSchool(req.user.schoolId),
-        users: userStore.forSchool(req.user.schoolId)
+        students: stores.studentStore.forSchool(id),
+        users: stores.userStore.forSchool(id),
+        academics: stores.academicStore.forSchool(id),
+        scores: stores.scoreStore.forSchool(id),
+        attendance: stores.attendanceStore.forSchool(id),
+        announcements: stores.announcementStore.forSchool(id)
       };
     }
     next();

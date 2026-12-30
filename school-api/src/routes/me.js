@@ -1,19 +1,31 @@
 import express from "express";
-import { buildResults } from "../lib/grading.js";
-import { canViewStudent } from "../auth/permissions.js";
+import { termFrom } from "../auth/access.js";
 import { requireAuth } from "../middleware/auth.js";
  
-// "My view": the students THIS user is allowed to see.
-// Staff see everyone. A parent sees their children. A student sees themselves.
+// "My view": the students THIS person is allowed to see, with their class.
+// Administrators see everyone, teachers the students in their classes,
+// a parent their children, and a student themselves.
 export function meRouter() {
   const router = express.Router();
   router.use(requireAuth);
  
   router.get("/students", async (req, res) => {
-    // Rank the WHOLE class first, so positions are true
-    const ranked = buildResults(await req.db.students.listStudents());
-    const students = ranked.filter((student) => canViewStudent(req.user, student.id));
-    res.json({ students, classSize: ranked.length });
+    const term = await termFrom(req);
+    const all = await req.db.students.listWithClasses(term.id);
+    const user = req.user;
+ 
+    let students = [];
+    if (user.role === "admin") {
+      students = all;
+    } else if (user.role === "parent") {
+      students = all.filter((s) => user.childIds.includes(s.id));
+    } else if (user.role === "student") {
+      students = all.filter((s) => s.id === user.studentId);
+    } else if (user.role === "teacher") {
+      const mine = await req.db.academics.teacherClassIds(user.id);
+      students = all.filter((s) => s.classId && mine.includes(s.classId));
+    }
+    res.json({ students, term: { id: term.id, name: term.name } });
   });
  
   return router;

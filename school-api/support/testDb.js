@@ -30,9 +30,9 @@ export async function createTestPool() {
 // Empties every table, then loads the sample school and its demo accounts.
 // Pass { hilltop: true } to ALSO create the second school.
 export async function resetAndSeed(pool, { hilltop = false } = {}) {
-  const tables = [
-    "sessions", "scores", "parent_students", "students", "users",
-    "subjects", "classes", "terms", "schools"
+    const tables = [
+    "sessions", "announcements", "attendance", "teaching_assignments", "enrollments",
+    "scores", "parent_students", "students", "users", "subjects", "classes", "terms", "schools"
   ];
   for (const table of tables) {
     await pool.query("DELETE FROM " + table);

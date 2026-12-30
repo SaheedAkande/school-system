@@ -46,6 +46,20 @@ export async function seedHilltop(pool) {
     }
   }
  
+    // One class for Hilltop Academy
+  const cls = await pool.query(
+    "INSERT INTO classes (school_id, name) VALUES ($1, $2) RETURNING id",
+    [schoolId, "Grade 5"]
+  );
+  const classId = cls.rows[0].id;
+
+  // Enrol all four students in Grade 5
+  for (const student of HILLTOP.students) {
+    await pool.query(
+      "INSERT INTO enrollments (school_id, term_id, student_id, class_id) VALUES ($1, $2, $3, $4)",
+      [schoolId, termId, student.id, classId]
+    );
+  }
   for (const user of HILLTOP.users.slice(1)) {
     const created = await pool.query(
       "INSERT INTO users (school_id, name, email, role, password_hash) VALUES ($1, $2, $3, $4, $5) RETURNING id",
@@ -55,6 +69,28 @@ export async function seedHilltop(pool) {
       await pool.query(
         "INSERT INTO parent_students (school_id, parent_id, student_id) VALUES ($1, $2, $3)",
         [schoolId, created.rows[0].id, user.studentId]
+      );
+    }
+  }
+    // Tess teaches Maths and English to Grade 5
+  const tess = await pool.query(
+    "SELECT id FROM users WHERE school_id = $1 AND email = $2",
+    [schoolId, "tess@hilltop.test"]
+  );
+
+  const subjects = await pool.query(
+    "SELECT id, name FROM subjects WHERE school_id = $1",
+    [schoolId]
+  );
+
+  if (tess.rows.length > 0) {
+    for (const subjectName of ["Maths", "English"]) {
+      const subject = subjects.rows.find((s) => s.name === subjectName);
+      if (!subject) continue;
+
+      await pool.query(
+        "INSERT INTO teaching_assignments (school_id, teacher_id, class_id, subject_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        [schoolId, tess.rows[0].id, classId, subject.id]
       );
     }
   }

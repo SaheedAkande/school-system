@@ -8,21 +8,23 @@ import { authRouter } from "./routes/auth.js";
 import { usersRouter } from "./routes/users.js";
 import { meRouter } from "./routes/me.js";
 import { studentsRouter } from "./routes/students.js";
+import { subjectsRouter } from "./routes/subjects.js";
+import { termsRouter } from "./routes/terms.js";
+import { classesRouter } from "./routes/classes.js";
+import { announcementsRouter } from "./routes/announcements.js";
  
 // Builds the app but does NOT start listening, so tests can reuse it.
-// There is no "current school" anywhere in here: each request gets its school
-// from the person who is signed in.
+// `stores` is everything createStores() returns. There is no "current school"
+// anywhere in here: each request gets its school from the person signed in.
 export function createApp({
-  schoolStore,
-  studentStore,
-  userStore,
-  sessionStore,
+  stores,
   clientOrigin,
   sessionHours = 8,
   cookieSecure = false,
   limiter = createLoginLimiter(),
   logRequests = true
 }) {
+  const { schoolStore, userStore, sessionStore } = stores;
   const app = express();
   app.disable("x-powered-by");
  
@@ -31,7 +33,7 @@ export function createApp({
   app.use(express.json({ limit: "100kb" }));
   app.use(requireSameOrigin(clientOrigin));
   app.use(sessionLoader({ sessionStore, userStore }));
-  app.use(attachTenant({ studentStore, userStore }));
+  app.use(attachTenant(stores));
  
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
@@ -44,10 +46,15 @@ export function createApp({
  
   // Everything below needs a signed-in user, and only ever sees THEIR school
   app.get("/api/school", requireAuth, async (req, res) => {
-    res.json({ school: await req.db.students.getSchool() });
+    const term = await req.db.academics.getCurrentTerm();
+    res.json({ school: { name: req.user.school.name, term: term ? term.name : "" } });
   });
   app.use("/api/me", meRouter());
   app.use("/api/students", studentsRouter());
+  app.use("/api/subjects", subjectsRouter());
+  app.use("/api/terms", termsRouter());
+  app.use("/api/classes", classesRouter());
+  app.use("/api/announcements", announcementsRouter());
   app.use("/api/users", usersRouter());
  
   // These two MUST come last

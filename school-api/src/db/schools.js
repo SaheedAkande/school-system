@@ -1,5 +1,5 @@
 import { hashPassword, validatePassword } from "../auth/passwords.js";
-import { SUBJECTS } from "../lib/grading.js";
+import { DEFAULT_SUBJECTS } from "../lib/defaults.js";
  
 // 3 to 40 characters: lowercase letters, digits and hyphens,
 // starting and ending with a letter or a digit
@@ -59,11 +59,11 @@ export async function createSchool(pool, {
     const termId = term.rows[0].id;
  
     const subjectIds = [];
-    for (let i = 0; i < SUBJECTS.length; i++) {
-      const subject = await client.query(
-        "INSERT INTO subjects (school_id, name, sort_order) VALUES ($1, $2, $3) RETURNING id",
-        [schoolId, SUBJECTS[i], i + 1]
-      );
+    for (let i = 0; i < DEFAULT_SUBJECTS.length; i++) {
+  const subject = await client.query(
+    "INSERT INTO subjects (school_id, name, sort_order) VALUES ($1, $2, $3) RETURNING id",
+    [schoolId, DEFAULT_SUBJECTS[i], i + 1]
+  );
       subjectIds.push(subject.rows[0].id);
     }
  

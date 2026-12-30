@@ -1,73 +1,90 @@
 import express from "express";
-import { buildResults, validateStudent } from "../lib/grading.js";
-import { canViewStudent } from "../auth/permissions.js";
+import { mayViewStudent, resolveTerm, termFrom } from "../auth/access.js";
+import { validateName } from "../lib/grading.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { buildReport } from "../services/reportCard.js";
 import { HttpError } from "../utils/httpError.js";
- 
-// Checks the JSON sent by the client. Never trust the client.
-function parseStudentBody(body) {
-  const { name, scores } = body ?? {};
-  if (typeof name !== "string" || !Array.isArray(scores)) {
-    throw new HttpError(400, 'Send JSON like { "name": "Ada", "scores": [70, 80, 90, 60, 75] }');
-  }
-  const problem = validateStudent(name, scores);
-  if (problem) {
-    throw new HttpError(400, problem);
-  }
-  return { name: name.trim(), scores };
-}
  
 export function studentsRouter() {
   const router = express.Router();
- 
-  // Every route below needs a signed-in user
   router.use(requireAuth);
  
-  // Rank everyone, then pick one student out of the ranked list
-  async function findRanked(req, id) {
-    const ranked = buildResults(await req.db.students.listStudents());
-    return ranked.find((student) => student.id === id) ?? null;
-  }
- 
-  // GET /api/students  and  GET /api/students?search=mei      (staff only)
+  // The students this staff member may see: administrators all, teachers only
+  // the students in their own classes.
   router.get("/", requireRole("admin", "teacher"), async (req, res) => {
-    const ranked = buildResults(await req.db.students.listStudents());
-    const term = String(req.query.search ?? "").trim().toLowerCase();
-    const students = term
-      ? ranked.filter((student) => student.name.toLowerCase().includes(term))
-      : ranked;
-    res.json({ students, classSize: ranked.length });
-  });
+    const term = await termFrom(req);
+    let students = await req.db.students.listWithClasses(term.id);
  
-  // GET /api/students/s3
-  router.get("/:id", async (req, res) => {
-    // Not allowed to see it? Answer exactly as if it did not exist.
-    if (!canViewStudent(req.user, req.params.id)) {
-      throw new HttpError(404, "Student not found");
+    if (req.user.role === "teacher") {
+      const mine = await req.db.academics.teacherClassIds(req.user.id);
+      students = students.filter((s) => s.classId && mine.includes(s.classId));
     }
-    const student = await findRanked(req, req.params.id);
-    if (!student) throw new HttpError(404, "Student not found");
-    res.json({ student });
+    const text = String(req.query.search ?? "").trim().toLowerCase();
+    if (text) students = students.filter((s) => s.name.toLowerCase().includes(text));
+ 
+    res.json({ students, term: { id: term.id, name: term.name } });
   });
  
-  // POST /api/students                                          (staff only)
-  router.post("/", requireRole("admin", "teacher"), async (req, res) => {
-    const created = await req.db.students.createStudent(parseStudentBody(req.body));
-    res.status(201).json({ student: await findRanked(req, created.id) });
+  // Administrators add students, and may place them in a class straight away
+  router.post("/", requireRole("admin"), async (req, res) => {
+    const { name, classId } = req.body ?? {};
+    const problem = validateName(name);
+    if (problem) throw new HttpError(400, problem);
+ 
+    let cls = null;
+    let term = null;
+    if (classId !== undefined && classId !== null && classId !== "") {
+      cls = typeof classId === "string" ? await req.db.academics.getClass(classId) : null;
+      if (!cls) throw new HttpError(400, "That class does not exist");
+      term = await resolveTerm(req, undefined);
+    }
+ 
+    const student = await req.db.students.create(name.trim());
+    if (cls) await req.db.academics.enroll(student.id, cls.id, term.id);
+    res.status(201).json({
+      student: { id: student.id, name: student.name, classId: cls?.id ?? null, className: cls?.name ?? null }
+    });
   });
  
-  // PUT /api/students/s3                                        (staff only)
-  router.put("/:id", requireRole("admin", "teacher"), async (req, res) => {
-    const updated = await req.db.students.updateStudent(req.params.id, parseStudentBody(req.body));
-    if (!updated) throw new HttpError(404, "Student not found");
-    res.json({ student: await findRanked(req, updated.id) });
+  router.put("/:id", requireRole("admin"), async (req, res) => {
+    const problem = validateName(req.body?.name);
+    if (problem) throw new HttpError(400, problem);
+    const found = await req.db.students.rename(req.params.id, req.body.name.trim());
+    if (!found) throw new HttpError(404, "Student not found");
+    res.json({ student: { id: req.params.id, name: req.body.name.trim() } });
   });
  
-  // DELETE /api/students/s3                                     (admin only)
   router.delete("/:id", requireRole("admin"), async (req, res) => {
-    const removed = await req.db.students.deleteStudent(req.params.id);
+    const removed = await req.db.students.remove(req.params.id);
     if (!removed) throw new HttpError(404, "Student not found");
     res.status(204).end();
+  });
+ 
+  // A student this person is not allowed to see looks exactly like one that
+  // does not exist.
+  router.get("/:id", async (req, res) => {
+    const term = await termFrom(req);
+    if (!(await mayViewStudent(req, req.params.id, term.id))) {
+      throw new HttpError(404, "Student not found");
+    }
+    const student = await req.db.students.get(req.params.id);
+    if (!student) throw new HttpError(404, "Student not found");
+    const cls = await req.db.academics.classOfStudent(student.id, term.id);
+    res.json({ student: { ...student, classId: cls?.id ?? null, className: cls?.name ?? null } });
+  });
+ 
+  router.get("/:id/report", async (req, res) => {
+    const term = await termFrom(req);
+    if (!(await mayViewStudent(req, req.params.id, term.id))) {
+      throw new HttpError(404, "Student not found");
+    }
+    const report = await buildReport(req.db, {
+      schoolName: req.user.school.name,
+      studentId: req.params.id,
+      term
+    });
+    if (!report) throw new HttpError(404, "Student not found");
+    res.json({ report });
   });
  
   return router;

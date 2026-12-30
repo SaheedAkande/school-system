@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { SUBJECTS } from "../lib/grading.js";
+import { DEFAULT_SUBJECTS } from "../lib/defaults.js";
  
 // Loads the starting school, term, subjects, students and scores.
 // Does nothing (and returns false) if the school already exists.
@@ -26,11 +26,11 @@ export async function seedDatabase(pool, { seedPath, schoolSlug }) {
     const termId = term.rows[0].id;
  
     const subjectIds = [];
-    for (let i = 0; i < SUBJECTS.length; i++) {
-      const subject = await client.query(
-        "INSERT INTO subjects (school_id, name, sort_order) VALUES ($1, $2, $3) RETURNING id",
-        [schoolId, SUBJECTS[i], i + 1]
-      );
+    for (let i = 0; i < DEFAULT_SUBJECTS.length; i++) {
+  const subject = await client.query(
+    "INSERT INTO subjects (school_id, name, sort_order) VALUES ($1, $2, $3) RETURNING id",
+    [schoolId, DEFAULT_SUBJECTS[i], i + 1]
+  );
       subjectIds.push(subject.rows[0].id);
     }
  
@@ -47,6 +47,24 @@ export async function seedDatabase(pool, { seedPath, schoolSlug }) {
       }
     }
  
+    // Two classes: the first four students in 6A, the next four in 6B
+const classNames = ["Grade 6A", "Grade 6B"];
+const classIds = [];
+
+for (const className of classNames) {
+  const cls = await client.query(
+    "INSERT INTO classes (school_id, name) VALUES ($1, $2) RETURNING id",
+    [schoolId, className]
+  );
+  classIds.push(cls.rows[0].id);
+}
+
+for (let i = 0; i < seed.students.length; i++) {
+  await client.query(
+    "INSERT INTO enrollments (school_id, term_id, student_id, class_id) VALUES ($1, $2, $3, $4)",
+    [schoolId, termId, seed.students[i].id, classIds[i < 4 ? 0 : 1]]
+  );
+}
     await client.query("COMMIT");
     return true;
   } catch (error) {

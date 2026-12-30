@@ -2,12 +2,15 @@ import { NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { roleLabel } from "../lib/roles.js";
  
+const ALL = ["admin", "teacher", "parent", "student"];
+ 
 const LINKS = [
-  { to: "/dashboard", label: "Dashboard", roles: ["admin", "teacher", "parent", "student"] },
-  { to: "/broadsheet", label: "Broadsheet", roles: ["admin", "teacher"] },
+  { to: "/dashboard", label: "Dashboard", roles: ALL },
+  { to: "/students", label: "Students", roles: ["admin"] },
+  { to: "/setup", label: "Setup", roles: ["admin"] },
   { to: "/users", label: "Users", roles: ["admin"] },
-  { to: "/my-results", label: "My results", roles: ["parent", "student"] },
-  { to: "/change-password", label: "Password", roles: ["admin", "teacher", "parent", "student"] }
+  { to: "/announcements", label: "News", roles: ALL },
+  { to: "/change-password", label: "Password", roles: ALL }
 ];
  
 export default function Navbar() {

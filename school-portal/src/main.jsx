@@ -4,16 +4,16 @@ import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
-import { SchoolDataProvider } from "./context/SchoolDataContext.jsx";
+import { SchoolProvider } from "./context/SchoolContext.jsx";
 
 createRoot(document.getElementById("root")).render(
-<StrictMode>
-<BrowserRouter>
-<AuthProvider>
-<SchoolDataProvider>
-<App />
-</SchoolDataProvider>
-</AuthProvider>
-</BrowserRouter>
-</StrictMode>
+  <StrictMode>
+    <BrowserRouter>
+      <AuthProvider>
+        <SchoolProvider>
+          <App />
+        </SchoolProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </StrictMode>
 );

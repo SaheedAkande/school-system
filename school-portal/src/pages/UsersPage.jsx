@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { request, sendJson } from "../lib/api.js";
 import { ROLES, roleLabel } from "../lib/roles.js";
-import { useSchoolData } from "../context/SchoolDataContext.jsx";
+
  
 const EMPTY_FORM = { name: "", email: "", role: "teacher", password: "", studentId: "" };
  
 export default function UsersPage() {
-  const { results } = useSchoolData(); // an admin sees every student
+  const [students, setStudents] = useState([]);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -23,8 +23,15 @@ export default function UsersPage() {
  
     async function load() {
       try {
-        const data = await request("/api/users");
-        if (!cancelled) setUsers(data.users);
+        const [data, studentData] = await Promise.all([
+  request("/api/users"),
+  request("/api/students")
+]);
+
+if (!cancelled) {
+  setUsers(data.users);
+  setStudents(studentData.students);
+}
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {
@@ -177,7 +184,7 @@ export default function UsersPage() {
                 onChange={(event) => updateField("studentId", event.target.value)}
               >
                 <option value="">Choose a student</option>
-                {results.map((student) => (
+                {students.map((student) => (
                   <option key={student.id} value={student.id}>
                     {student.name}
                   </option>

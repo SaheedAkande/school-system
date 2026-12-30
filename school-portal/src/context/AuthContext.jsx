@@ -35,10 +35,11 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("session-expired", onExpired);
   }, []);
  
-  async function login(email, password) {
-    const data = await request("/api/auth/login", sendJson("POST", { email, password }));
-    setUser(data.user);
-  }
+  // The school code says WHICH school's accounts to look in
+async function login(school, email, password) {
+  const data = await request("/api/auth/login", sendJson("POST", { school, email, password }));
+  setUser(data.user);
+}
  
   async function logout() {
     try {

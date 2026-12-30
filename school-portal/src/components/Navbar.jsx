@@ -16,7 +16,7 @@ export default function Navbar() {
  
   return (
     <header className="site-header">
-      <div className="logo">My School</div>
+      <div className="logo">{user.school.name}</div>
       <nav>
         {visibleLinks.map((link) => (
           <NavLink key={link.to} to={link.to}>

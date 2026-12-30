@@ -75,7 +75,7 @@ test("the database stores only a HASH of the session token", async () => {
  
 test("passwords are stored as salted hashes, never as text", async () => {
   const rows = (await app.pool.query("SELECT password_hash FROM users")).rows;
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   for (const row of rows) {
     assert.ok(row.password_hash.startsWith("scrypt$"));
     assert.ok(!row.password_hash.includes("ChangeMe"));

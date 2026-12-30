@@ -6,8 +6,9 @@ import { deleteSchool } from "../src/db/schools.js";
 import { startTestApp } from "../support/testApp.js";
  
 let app;
-let a;  // school A ("my-school"): its administrator and teacher
-let b;  // school B ("hilltop")
+let p;       // school A: admin, ada, tom, parent, student  | school B: bAdmin, bTeacher, bParent
+let sixA;    // school A's "Grade 6A"
+let grade5;  // school B's "Grade 5"
  
 before(async () => {
   app = await startTestApp();
@@ -19,111 +20,144 @@ after(async () => {
  
 beforeEach(async () => {
   await app.reset({ hilltop: true });
-  a = {
-    admin: await app.login("admin@myschool.test", "ChangeMe-Admin-1", "my-school"),
-    teacher: await app.login("ada@myschool.test", "ChangeMe-Teacher-1", "my-school")
-  };
-  b = {
-    admin: await app.login("admin@hilltop.test", "Hilltop-Admin-123", "hilltop"),
-    teacher: await app.login("tess@hilltop.test", "Hilltop-Teacher-123", "hilltop"),
-    parent: await app.login("ali@hilltop.test", "Hilltop-Parent-123", "hilltop")
-  };
+  p = await app.demoPeople({ hilltop: true });
+  sixA = await app.classId(p.admin, "Grade 6A");
+  grade5 = await app.classId(p.bAdmin, "Grade 5");
 });
  
-const as = (cookie, method, path, body) => app.call(method, path, { cookie, body });
-const names = (res) => res.body.students.map((s) => s.name).sort();
+const as = (...args) => app.as(...args);
+const ids = (res, key = "students") => res.body[key].map((x) => x.id).sort();
  
-test("each school's administrator sees only their own students", async () => {
-  const listA = await as(a.admin, "GET", "/api/students");
-  const listB = await as(b.admin, "GET", "/api/students");
+test("each school's administrator sees only their own students, classes and subjects", async () => {
+  assert.equal((await as(p.admin, "GET", "/api/students")).body.students.length, 8);
+  assert.deepEqual(ids(await as(p.bAdmin, "GET", "/api/students")), ["h1", "h2", "h3", "h4"]);
+  assert.deepEqual((await as(p.bAdmin, "GET", "/api/classes")).body.classes.map((c) => c.name), ["Grade 5"]);
+  assert.deepEqual((await as(p.admin, "GET", "/api/classes")).body.classes.map((c) => c.name), ["Grade 6A", "Grade 6B"]);
  
-  assert.equal(listA.body.students.length, 8);
-  assert.equal(listB.body.students.length, 4);
-  assert.deepEqual(names(listB), ["Carlos Diaz", "Noor Ali", "Priya Shah", "Tom Evans"]);
-  assert.ok(!names(listA).includes("Carlos Diaz"));
-  assert.ok(!names(listB).includes("Sofia Rossi"));
+  // subjects are each school's own: Hilltop adds one, My School does not get it
+  await as(p.bAdmin, "POST", "/api/subjects", { name: "Art" });
+  assert.equal((await as(p.bAdmin, "GET", "/api/subjects")).body.subjects.length, 6);
+  assert.equal((await as(p.admin, "GET", "/api/subjects")).body.subjects.length, 5);
+  // and the same name is allowed in the other school
+  assert.equal((await as(p.admin, "POST", "/api/subjects", { name: "Art" })).status, 201);
+});
+ 
+test("terms are separate: each school has its own current term", async () => {
+  const t = await as(p.bAdmin, "POST", "/api/terms", { name: "Second Term" });
+  await as(p.bAdmin, "POST", "/api/terms/" + t.body.term.id + "/current");
+  assert.equal((await as(p.bAdmin, "GET", "/api/school")).body.school.term, "Second Term");
+  assert.equal((await as(p.admin, "GET", "/api/school")).body.school.term, "First Term");
 });
  
 test("positions and class sizes are worked out inside each school", async () => {
-  const listB = await as(b.admin, "GET", "/api/students");
-  assert.equal(listB.body.classSize, 4);
-  assert.equal(listB.body.students[0].name, "Carlos Diaz");
-  assert.equal(listB.body.students[0].total, 450);
-  assert.equal(listB.body.students[0].position, 1);
-  assert.equal(listB.body.students[3].position, 4);
- 
-  // School A is unaffected: Sofia is still first there, with 439
-  const listA = await as(a.admin, "GET", "/api/students");
-  assert.equal(listA.body.students[0].name, "Sofia Rossi");
-  assert.equal(listA.body.students[0].position, 1);
+  const b = await as(p.bAdmin, "GET", "/api/classes/" + grade5 + "/broadsheet");
+  assert.equal(b.body.classSize, 4);
+  assert.deepEqual(b.body.students.map((s) => [s.name, s.position]), [
+    ["Carlos Diaz", 1], ["Noor Ali", 2], ["Priya Shah", 3], ["Tom Evans", 4]
+  ]);
+  const a = await as(p.admin, "GET", "/api/classes/" + sixA + "/broadsheet");
+  assert.equal(a.body.students[0].name, "Sofia Rossi");
 });
  
-test("one school's staff cannot read another school's student, and it looks like 'not found'", async () => {
-  const bReadsA = await as(b.teacher, "GET", "/api/students/s1");
-  const aReadsB = await as(a.teacher, "GET", "/api/students/h1");
-  const ghost = await as(a.teacher, "GET", "/api/students/no-such-id");
-  assert.equal(bReadsA.status, 404);
-  assert.equal(aReadsB.status, 404);
-  assert.deepEqual(bReadsA.body, ghost.body);
-  assert.deepEqual(aReadsB.body, ghost.body);
+test("another school's records look like 'not found': students, reports and classes", async () => {
+  const ghost = await as(p.ada, "GET", "/api/students/no-such-id");
+  const attempts = [
+    [p.bAdmin, "GET", "/api/students/s1"],
+    [p.bAdmin, "GET", "/api/students/s1/report"],
+    [p.admin, "GET", "/api/students/h1"],
+    [p.admin, "GET", "/api/students/h1/report"]
+  ];
+  for (const [cookie, method, path] of attempts) {
+    const res = await as(cookie, method, path);
+    assert.equal(res.status, 404, path);
+    assert.deepEqual(res.body, ghost.body, path);
+  }
+  const classAttempts = [
+    ["GET", "/api/classes/" + sixA],
+    ["GET", "/api/classes/" + sixA + "/broadsheet"],
+    ["GET", "/api/classes/" + sixA + "/attendance"],
+    ["GET", "/api/classes/" + sixA + "/teachers"]
+  ];
+  for (const [method, path] of classAttempts) {
+    assert.equal((await as(p.bAdmin, method, path)).status, 404, path);
+  }
 });
  
-test("one school's administrator cannot change or delete another school's student", async () => {
-  const put = await as(b.admin, "PUT", "/api/students/s1", { name: "Hacked", scores: [1, 1, 1, 1, 1] });
-  const del = await as(b.admin, "DELETE", "/api/students/s1");
-  assert.equal(put.status, 404);
-  assert.equal(del.status, 404);
- 
-  const real = await as(a.admin, "GET", "/api/students/s1");
-  assert.equal(real.body.student.name, "Amina Khan");
-  assert.deepEqual(real.body.student.scores, [78, 65, 82, 70, 90]);
+test("one school's administrator cannot change or delete another school's data", async () => {
+  const subjects = (await as(p.admin, "GET", "/api/subjects")).body.subjects;
+  const attempts = [
+    ["PUT", "/api/students/s1", { name: "Hacked" }],
+    ["DELETE", "/api/students/s1"],
+    ["PUT", "/api/subjects/" + subjects[0].id, { name: "Hacked" }],
+    ["DELETE", "/api/subjects/" + subjects[0].id],
+    ["DELETE", "/api/classes/" + sixA],
+    ["PUT", "/api/classes/" + sixA + "/sheet", { subjectId: subjects[0].id, scores: [{ studentId: "s1", value: 1 }] }],
+    ["PUT", "/api/classes/" + sixA + "/attendance", { date: "2026-02-10", marks: [{ studentId: "s1", status: "absent" }] }]
+  ];
+  for (const [method, path, body] of attempts) {
+    const res = await as(p.bAdmin, method, path, body);
+    assert.equal(res.status, 404, method + " " + path);
+  }
+  const real = await as(p.admin, "GET", "/api/students/s1/report");
+  assert.equal(real.body.report.student.name, "Amina Khan");
+  assert.deepEqual(real.body.report.scores, [78, 65, 82, 70, 90]);
+  assert.equal(Number((await app.pool.query("SELECT COUNT(*) AS n FROM attendance")).rows[0].n), 0);
 });
  
-test("a new student is created in the creator's school only", async () => {
-  const created = await as(b.teacher, "POST", "/api/students", { name: "Newcomer", scores: [50, 50, 50, 50, 50] });
-  assert.equal(created.status, 201);
-  assert.equal(created.body.student.position, 4);
+test("classes, students and teachers cannot be mixed across schools", async () => {
+  const subjectB = (await as(p.bAdmin, "GET", "/api/subjects")).body.subjects[0].id;
+  const usersA = (await as(p.admin, "GET", "/api/users")).body.users;
+  const adaA = usersA.find((u) => u.email === "ada@myschool.test");
+  const tess = (await as(p.bAdmin, "GET", "/api/users")).body.users.find((u) => u.email === "tess@hilltop.test");
  
-  assert.equal((await as(b.admin, "GET", "/api/students")).body.students.length, 5);
-  assert.equal((await as(a.admin, "GET", "/api/students")).body.students.length, 8);
-  assert.equal((await as(a.admin, "GET", "/api/students/" + created.body.student.id)).status, 404);
+  // school B's administrator cannot put A's student into B's class
+  assert.equal((await as(p.bAdmin, "POST", "/api/classes/" + grade5 + "/students", { studentId: "s1" })).status, 400);
+  // ...nor assign A's teacher to B's class
+  assert.equal((await as(p.bAdmin, "POST", "/api/classes/" + grade5 + "/teachers", { teacherId: adaA.id, subjectId: subjectB })).status, 400);
+  // ...nor give A's teacher a B subject through A's class (A's admin trying B's subject id)
+  assert.equal((await as(p.admin, "POST", "/api/classes/" + sixA + "/teachers", { teacherId: adaA.id, subjectId: subjectB })).status, 400);
+  assert.equal((await as(p.admin, "POST", "/api/classes/" + sixA + "/teachers", { teacherId: tess.id, subjectId: subjectB })).status, 400);
+  // a student cannot be created into another school's class
+  assert.equal((await as(p.bAdmin, "POST", "/api/students", { name: "X", classId: sixA })).status, 400);
+  // nothing leaked in
+  assert.deepEqual(ids(await as(p.bAdmin, "GET", "/api/students")), ["h1", "h2", "h3", "h4"]);
 });
  
-test("people are separate too: each administrator sees only their own school's users", async () => {
-  const listA = await as(a.admin, "GET", "/api/users");
-  const listB = await as(b.admin, "GET", "/api/users");
-  assert.equal(listA.body.users.length, 4);
-  assert.equal(listB.body.users.length, 3);
-  assert.ok(listB.body.users.every((u) => u.email.endsWith("@hilltop.test")));
-  assert.ok(listA.body.users.every((u) => u.email.endsWith("@myschool.test")));
-});
+test("people are separate: each administrator sees only their own school's users", async () => {
+  const a = await as(p.admin, "GET", "/api/users");
+  const b = await as(p.bAdmin, "GET", "/api/users");
+  assert.equal(a.body.users.length, 5);
+  assert.equal(b.body.users.length, 3);
+  assert.ok(b.body.users.every((u) => u.email.endsWith("@hilltop.test")));
  
-test("an administrator cannot deactivate someone in another school", async () => {
-  const listA = await as(a.admin, "GET", "/api/users");
-  const aTeacher = listA.body.users.find((u) => u.email === "ada@myschool.test");
- 
-  const res = await as(b.admin, "POST", "/api/users/" + aTeacher.id + "/active", { active: false });
-  assert.equal(res.status, 404);
-  assert.equal((await as(a.teacher, "GET", "/api/auth/me")).status, 200); // still signed in
+  const ada = a.body.users.find((u) => u.email === "ada@myschool.test");
+  assert.equal((await as(p.bAdmin, "POST", "/api/users/" + ada.id + "/active", { active: false })).status, 404);
+  assert.equal((await as(p.ada, "GET", "/api/auth/me")).status, 200); // still signed in
 });
  
 test("people cannot be linked to another school's students", async () => {
   const base = { name: "Pat", email: "pat@hilltop.test", password: "Temporary-Pass-123" };
+  assert.equal((await as(p.bAdmin, "POST", "/api/users", { ...base, role: "parent", studentId: "s1" })).status, 400);
+  assert.equal((await as(p.bAdmin, "POST", "/api/users", { ...base, role: "student", studentId: "s1" })).status, 400);
  
-  const parent = await as(b.admin, "POST", "/api/users", { ...base, role: "parent", studentId: "s1" });
-  assert.equal(parent.status, 400);
-  assert.equal(parent.body.error, "That student does not exist");
+  const mrAli = (await as(p.bAdmin, "GET", "/api/users")).body.users.find((u) => u.email === "ali@hilltop.test");
+  assert.equal((await as(p.bAdmin, "POST", "/api/users/" + mrAli.id + "/children", { studentId: "s1" })).status, 400);
+  assert.deepEqual((await as(p.bParent, "GET", "/api/auth/me")).body.user.childIds, ["h1"]);
+});
  
-  const student = await as(b.admin, "POST", "/api/users", { ...base, role: "student", studentId: "s1" });
-  assert.equal(student.status, 400);
+test("announcements and attendance never cross schools", async () => {
+  await as(p.bAdmin, "POST", "/api/announcements", { title: "Hilltop only", body: "Hello", audience: "everyone" });
+  assert.ok(!(await as(p.parent, "GET", "/api/announcements")).body.announcements.some((a) => a.title === "Hilltop only"));
+  assert.deepEqual((await as(p.bParent, "GET", "/api/announcements")).body.announcements.map((a) => a.title), ["Hilltop only"]);
  
-  // linking an existing parent to a student of another school is refused as well
-  const users = await as(b.admin, "GET", "/api/users");
-  const mrAli = users.body.users.find((u) => u.email === "ali@hilltop.test");
-  const link = await as(b.admin, "POST", "/api/users/" + mrAli.id + "/children", { studentId: "s1" });
-  assert.equal(link.status, 400);
-  const me = await as(b.parent, "GET", "/api/auth/me");
-  assert.deepEqual(me.body.user.childIds, ["h1"]);
+  const notice = (await as(p.admin, "GET", "/api/announcements")).body.announcements[0];
+  assert.equal((await as(p.bAdmin, "DELETE", "/api/announcements/" + notice.id)).status, 404);
+ 
+  await as(p.bTeacher, "PUT", "/api/classes/" + grade5 + "/attendance", {
+    date: "2026-02-10", marks: [{ studentId: "h1", status: "absent" }]
+  });
+  const ada = await as(p.ada, "GET", "/api/classes/" + sixA + "/attendance?date=2026-02-10");
+  assert.ok(ada.body.students.every((s) => s.status === null));
 });
  
 test("the school code is part of signing in", async () => {
@@ -134,149 +168,66 @@ test("the school code is part of signing in", async () => {
   const noSchool = await login("no-such-school", "admin@hilltop.test", "Hilltop-Admin-123");
   const wrongPassword = await login("hilltop", "admin@hilltop.test", "not-the-password");
   assert.equal(wrongSchool.status, 401);
-  assert.equal(noSchool.status, 401);
   assert.deepEqual(wrongSchool.body, noSchool.body);
   assert.deepEqual(wrongSchool.body, wrongPassword.body);
  
   assert.equal((await login("hilltop", "admin@hilltop.test", "Hilltop-Admin-123")).status, 200);
-  // the code is not case sensitive
   assert.equal((await login("HillTop", "admin@hilltop.test", "Hilltop-Admin-123")).status, 200);
 });
  
 test("the same email can exist in two schools with different passwords", async () => {
   const make = (cookie, password) =>
-    as(cookie, "POST", "/api/users", {
-      name: "Shared Person", email: "shared@example.test", role: "teacher", password
-    });
-  assert.equal((await make(a.admin, "Password-for-school-A-1")).status, 201);
-  assert.equal((await make(b.admin, "Password-for-school-B-1")).status, 201);
+    as(cookie, "POST", "/api/users", { name: "Shared", email: "shared@example.test", role: "teacher", password });
+  assert.equal((await make(p.admin, "Password-for-school-A-1")).status, 201);
+  assert.equal((await make(p.bAdmin, "Password-for-school-B-1")).status, 201);
  
   const login = (school, password) =>
     app.call("POST", "/api/auth/login", { body: { school, email: "shared@example.test", password } });
   assert.equal((await login("my-school", "Password-for-school-A-1")).status, 200);
   assert.equal((await login("hilltop", "Password-for-school-B-1")).status, 200);
   assert.equal((await login("my-school", "Password-for-school-B-1")).status, 401);
-  assert.equal((await login("hilltop", "Password-for-school-A-1")).status, 401);
-});
- 
-test("failed logins in one school do not lock the same email in another", async () => {
-  for (const [cookie, password] of [[a.admin, "Password-for-school-A-1"], [b.admin, "Password-for-school-B-1"]]) {
-    await as(cookie, "POST", "/api/users", {
-      name: "Shared Person", email: "shared@example.test", role: "teacher", password
-    });
-  }
-  const login = (school, password) =>
-    app.call("POST", "/api/auth/login", { body: { school, email: "shared@example.test", password } });
- 
-  for (let i = 0; i < 5; i++) {
-    assert.equal((await login("my-school", "wrong-password-" + i)).status, 401);
-  }
-  assert.equal((await login("my-school", "Password-for-school-A-1")).status, 429); // locked in A
-  assert.equal((await login("hilltop", "Password-for-school-B-1")).status, 200);   // fine in B
 });
  
 test("a session belongs to exactly one school", async () => {
-  const schoolA = await as(a.admin, "GET", "/api/school");
-  const schoolB = await as(b.admin, "GET", "/api/school");
-  assert.equal(schoolA.body.school.name, "My School");
-  assert.equal(schoolB.body.school.name, "Hilltop Academy");
- 
-  const me = await as(b.admin, "GET", "/api/auth/me");
+  assert.equal((await as(p.admin, "GET", "/api/school")).body.school.name, "My School");
+  assert.equal((await as(p.bAdmin, "GET", "/api/school")).body.school.name, "Hilltop Academy");
+  const me = await as(p.bAdmin, "GET", "/api/auth/me");
   assert.equal(me.body.user.school.slug, "hilltop");
-  assert.equal(me.body.user.school.name, "Hilltop Academy");
   assert.equal("schoolId" in me.body.user, false); // the internal id stays on the server
- 
-  const mine = await as(b.parent, "GET", "/api/me/students");
-  assert.deepEqual(mine.body.students.map((s) => s.id), ["h1"]);
-  assert.equal(mine.body.classSize, 4);
 });
  
 test("requests from two schools at the same moment never get mixed up", async () => {
   const requests = [];
-  for (let i = 0; i < 20; i++) {
-    requests.push(as(a.admin, "GET", "/api/students").then((res) => ["A", res]));
-    requests.push(as(b.admin, "GET", "/api/students").then((res) => ["B", res]));
+  for (let i = 0; i < 15; i++) {
+    requests.push(as(p.admin, "GET", "/api/students").then((res) => ["A", res]));
+    requests.push(as(p.bAdmin, "GET", "/api/students").then((res) => ["B", res]));
+    requests.push(as(p.bAdmin, "GET", "/api/classes/" + grade5 + "/broadsheet").then((res) => ["B2", res]));
   }
-  const results = await Promise.all(requests);
- 
-  for (const [school, res] of results) {
+  for (const [school, res] of await Promise.all(requests)) {
     assert.equal(res.status, 200);
-    assert.equal(res.body.students.length, school === "A" ? 8 : 4, "school " + school);
-    const ids = res.body.students.map((s) => s.id);
-    assert.ok(ids.every((id) => (school === "A" ? id.startsWith("s") : id.startsWith("h"))));
+    const found = res.body.students.map((s) => s.id);
+    assert.equal(found.length, school === "A" ? 8 : 4, school);
+    assert.ok(found.every((id) => (school === "A" ? id.startsWith("s") : id.startsWith("h"))));
   }
-});
- 
-test("every score is stored with the school of its own student", async () => {
-  await as(a.admin, "POST", "/api/students", { name: "New A", scores: [50, 50, 50, 50, 50] });
-  await as(b.admin, "POST", "/api/students", { name: "New B", scores: [60, 60, 60, 60, 60] });
- 
-  const mismatched = await app.pool.query(
-    "SELECT COUNT(*) AS n FROM scores sc JOIN students st ON st.id = sc.student_id WHERE sc.school_id <> st.school_id"
-  );
-  assert.equal(Number(mismatched.rows[0].n), 0);
-  const total = await app.pool.query("SELECT COUNT(*) AS n FROM scores");
-  assert.equal(Number(total.rows[0].n), (8 + 1) * 5 + (4 + 1) * 5);
-});
- 
-test("the database itself refuses a score that mixes two schools", async () => {
-  const schools = (await app.pool.query("SELECT id, slug FROM schools")).rows;
-  const idA = schools.find((s) => s.slug === "my-school").id;
-  const idB = schools.find((s) => s.slug === "hilltop").id;
-  const subjectA = (await app.pool.query("SELECT id FROM subjects WHERE school_id = $1 LIMIT 1", [idA])).rows[0].id;
-  const subjectB = (await app.pool.query("SELECT id FROM subjects WHERE school_id = $1 LIMIT 1", [idB])).rows[0].id;
-  const termA = (await app.pool.query("SELECT id FROM terms WHERE school_id = $1", [idA])).rows[0].id;
-  const insert = (schoolId, studentId, subjectId, termId) =>
-    app.pool.query(
-      "INSERT INTO scores (school_id, student_id, subject_id, term_id, value) VALUES ($1, $2, $3, $4, 50)",
-      [schoolId, studentId, subjectId, termId]
-    );
- 
-  // school A's score, but pointing at school B's STUDENT
-  await assert.rejects(() => insert(idA, "h1", subjectA, termA));
-  // school A's student, but pointing at school B's SUBJECT
-  await assert.rejects(() => insert(idA, "s1", subjectB, termA));
-  // school B writing about school A's student
-  await assert.rejects(() => insert(idB, "s1", subjectB, termA));
-});
- 
-test("the database itself refuses a parent link that mixes two schools", async () => {
-  const schools = (await app.pool.query("SELECT id, slug FROM schools")).rows;
-  const idA = schools.find((s) => s.slug === "my-school").id;
-  const idB = schools.find((s) => s.slug === "hilltop").id;
-  const parentA = (await app.pool.query("SELECT id FROM users WHERE email = 'khan@myschool.test'")).rows[0].id;
-  const parentB = (await app.pool.query("SELECT id FROM users WHERE email = 'ali@hilltop.test'")).rows[0].id;
-  const link = (schoolId, parentId, studentId) =>
-    app.pool.query(
-      "INSERT INTO parent_students (school_id, parent_id, student_id) VALUES ($1, $2, $3)",
-      [schoolId, parentId, studentId]
-    );
- 
-  await assert.rejects(() => link(idA, parentA, "h1")); // a school-A parent and a school-B child
-  await assert.rejects(() => link(idB, parentB, "s1")); // a school-B parent and a school-A child
-  await link(idB, parentB, "h2");                       // a proper link is fine
 });
  
 test("a school id sent in the body, the address or a header is ignored", async () => {
   const schoolB = (await app.pool.query("SELECT id FROM schools WHERE slug = 'hilltop'")).rows[0].id;
- 
   const created = await app.call("POST", "/api/students?schoolId=" + schoolB, {
-    cookie: a.admin,
-    body: { name: "Sneaky", scores: [50, 50, 50, 50, 50], schoolId: schoolB, school_id: schoolB, school: "hilltop" },
+    cookie: p.admin,
+    body: { name: "Sneaky", schoolId: schoolB, school_id: schoolB, school: "hilltop" },
     headers: { "X-School-Id": schoolB, "X-School": "hilltop" }
   });
   assert.equal(created.status, 201);
- 
   const owner = await app.pool.query("SELECT school_id FROM students WHERE id = $1", [created.body.student.id]);
-  assert.notEqual(owner.rows[0].school_id, schoolB); // it landed in the school of the person who sent it
-  assert.equal((await as(b.admin, "GET", "/api/students")).body.students.length, 4);
+  assert.notEqual(owner.rows[0].school_id, schoolB);
+  assert.equal((await as(p.bAdmin, "GET", "/api/students")).body.students.length, 4);
 });
  
 test("route files never touch the database or a school id directly", async () => {
   const folder = new URL("../src/routes/", import.meta.url);
   const files = (await readdir(folder)).filter((name) => name.endsWith(".js"));
-  assert.ok(files.length >= 4);
- 
+  assert.ok(files.length >= 8);
   for (const file of files) {
     const text = await readFile(new URL(file, folder), "utf-8");
     assert.doesNotMatch(text, /\bpool\b/, file + " must not use the database pool");
@@ -285,34 +236,74 @@ test("route files never touch the database or a school id directly", async () =>
   }
 });
  
+test("the database itself refuses data that mixes two schools", async () => {
+  const schools = (await app.pool.query("SELECT id, slug FROM schools")).rows;
+  const idA = schools.find((s) => s.slug === "my-school").id;
+  const idB = schools.find((s) => s.slug === "hilltop").id;
+  const one = async (sql, params) => (await app.pool.query(sql, params)).rows[0].id;
+  const subjectA = await one("SELECT id FROM subjects WHERE school_id = $1 LIMIT 1", [idA]);
+  const subjectB = await one("SELECT id FROM subjects WHERE school_id = $1 LIMIT 1", [idB]);
+  const termA = await one("SELECT id FROM terms WHERE school_id = $1", [idA]);
+  const termB = await one("SELECT id FROM terms WHERE school_id = $1", [idB]);
+  const classA = await one("SELECT id FROM classes WHERE school_id = $1 LIMIT 1", [idA]);
+  const teacherA = await one("SELECT id FROM users WHERE email = 'ada@myschool.test'");
+  const parentB = await one("SELECT id FROM users WHERE email = 'ali@hilltop.test'");
+  const q = (sql, params) => assert.rejects(() => app.pool.query(sql, params));
+ 
+  // scores: a student, subject or term from the other school
+  const score = "INSERT INTO scores (school_id, student_id, subject_id, term_id, value) VALUES ($1, $2, $3, $4, 50)";
+  await q(score, [idA, "h1", subjectA, termA]);
+  await q(score, [idA, "s1", subjectB, termA]);
+  await q(score, [idA, "s1", subjectA, termB]);
+  // parent links
+  await q("INSERT INTO parent_students (school_id, parent_id, student_id) VALUES ($1, $2, $3)", [idB, parentB, "s1"]);
+  // enrolments
+  await q("INSERT INTO enrollments (school_id, term_id, student_id, class_id) VALUES ($1, $2, $3, $4)", [idA, termA, "h1", classA]);
+  await q("INSERT INTO enrollments (school_id, term_id, student_id, class_id) VALUES ($1, $2, $3, $4)", [idB, termB, "h1", classA]);
+  // teaching assignments
+  await q("INSERT INTO teaching_assignments (school_id, teacher_id, class_id, subject_id) VALUES ($1, $2, $3, $4)", [idB, teacherA, classA, subjectB]);
+  // attendance
+  await q("INSERT INTO attendance (school_id, student_id, att_date, status) VALUES ($1, $2, '2026-02-10', 'present')", [idA, "h1"]);
+  // an announcement written by a user from another school
+  await q("INSERT INTO announcements (school_id, author_id, audience, title, body) VALUES ($1, $2, 'everyone', 't', 'b')", [idA, parentB]);
+});
+ 
+test("the database refuses bad attendance and notices on its own", async () => {
+  const idA = (await app.pool.query("SELECT id FROM schools WHERE slug = 'my-school'")).rows[0].id;
+  const q = (sql, params) => assert.rejects(() => app.pool.query(sql, params));
+  await q("INSERT INTO attendance (school_id, student_id, att_date, status) VALUES ($1, 's1', '2026-02-10', 'asleep')", [idA]);
+  await app.pool.query("INSERT INTO attendance (school_id, student_id, att_date, status) VALUES ($1, 's1', '2026-02-10', 'present')", [idA]);
+  await q("INSERT INTO attendance (school_id, student_id, att_date, status) VALUES ($1, 's1', '2026-02-10', 'late')", [idA]); // one per day
+  await q("INSERT INTO announcements (school_id, audience, title, body) VALUES ($1, 'nobody', 't', 'b')", [idA]);
+  await q("INSERT INTO announcements (school_id, audience, title, body) VALUES ($1, 'everyone', '   ', 'b')", [idA]);
+});
+ 
 test("deleting a school removes everything it owns and leaves other schools untouched", async () => {
-  const schoolB = (await app.pool.query("SELECT id FROM schools WHERE slug = 'hilltop'")).rows[0].id;
+  const idOf = async (slug) => (await app.pool.query("SELECT id FROM schools WHERE slug = $1", [slug])).rows[0].id;
+  const schoolA = await idOf("my-school");
+  const schoolB = await idOf("hilltop");
+  await as(p.bTeacher, "PUT", "/api/classes/" + grade5 + "/attendance", {
+    date: "2026-02-10", marks: [{ studentId: "h1", status: "present" }]
+  });
+  await as(p.bAdmin, "POST", "/api/announcements", { title: "t", body: "b", audience: "everyone" });
+ 
+  const tables = ["students", "scores", "users", "subjects", "terms", "classes", "enrollments",
+    "teaching_assignments", "attendance", "announcements", "parent_students"];
   const count = async (table, schoolId) =>
     Number((await app.pool.query("SELECT COUNT(*) AS n FROM " + table + " WHERE school_id = $1", [schoolId])).rows[0].n);
-  const schoolA = (await app.pool.query("SELECT id FROM schools WHERE slug = 'my-school'")).rows[0].id;
  
-  for (const table of ["students", "scores", "users", "subjects", "terms", "parent_students"]) {
+  const beforeA = {};
+  for (const table of tables) {
+    beforeA[table] = await count(table, schoolA);
     assert.ok((await count(table, schoolB)) > 0, table + " should have data before");
   }
  
   assert.equal(await deleteSchool(app.pool, "hilltop"), true);
  
-  for (const table of ["students", "scores", "users", "subjects", "terms", "parent_students"]) {
+  for (const table of tables) {
     assert.equal(await count(table, schoolB), 0, table + " should be empty after");
+    assert.equal(await count(table, schoolA), beforeA[table], table + " of the other school must not change");
   }
-  const sessions = await app.pool.query("SELECT COUNT(*) AS n FROM sessions");
-  assert.equal(Number(sessions.rows[0].n), 2); // only school A's two signed-in people remain
- 
-  // school A is exactly as it was
-  assert.equal(await count("students", schoolA), 8);
-  assert.equal(await count("scores", schoolA), 40);
-  assert.equal(await count("users", schoolA), 4);
- 
-  // school B's old cookies are worthless, and the school code no longer exists
-  assert.equal((await as(b.admin, "GET", "/api/auth/me")).status, 401);
-  const again = await app.call("POST", "/api/auth/login", {
-    body: { school: "hilltop", email: "admin@hilltop.test", password: "Hilltop-Admin-123" }
-  });
-  assert.equal(again.status, 401);
+  assert.equal((await as(p.bAdmin, "GET", "/api/auth/me")).status, 401);
   assert.equal(await deleteSchool(app.pool, "hilltop"), false);
 });

@@ -8,14 +8,14 @@ export function createUserStore({ pool }) {
   // The password hash is NEVER selected here, so it cannot leak by accident
   const USER_SELECT =
     "SELECT u.id, u.school_id, u.name, u.email, u.role, u.is_active, u.must_change_password, " +
-    "u.student_id, u.last_login_at, s.name AS school_name, s.slug AS school_slug " +
+    "u.student_id, u.last_login_at, s.name AS school_name, s.slug AS school_slug, s.currency AS school_currency " +
     "FROM users u JOIN schools s ON s.id = u.school_id ";
  
   function toUser(row, childIds) {
     return {
       id: row.id,
       schoolId: row.school_id,
-      school: { name: row.school_name, slug: row.school_slug },
+      school: { name: row.school_name, slug: row.school_slug, currency: row.school_currency },
       name: row.name,
       email: row.email,
       role: row.role,

@@ -1,5 +1,6 @@
 import { hashPassword, validatePassword } from "../auth/passwords.js";
 import { DEFAULT_SUBJECTS } from "../lib/defaults.js";
+import { isValidCurrency } from "../lib/money.js";
  
 // 3 to 40 characters: lowercase letters, digits and hyphens,
 // starting and ending with a letter or a digit
@@ -25,11 +26,13 @@ export async function createSchool(pool, {
   adminName,
   adminEmail,
   adminPassword,
-  adminMustChangePassword = true
+  adminMustChangePassword = true,
+currency = "USD"
 }) {
   if (typeof name !== "string" || name.trim() === "") throw new Error("A school name is required");
   const slugProblem = validateSlug(slug);
   if (slugProblem) throw new Error(slugProblem);
+  if (!isValidCurrency(currency)) throw new Error("The currency must be a three-letter code such as USD");
   if (typeof adminName !== "string" || adminName.trim() === "") throw new Error("The administrator needs a name");
   if (typeof adminEmail !== "string" || !adminEmail.includes("@")) throw new Error("The administrator needs an email address");
   const passwordProblem = validatePassword(adminPassword);
@@ -47,8 +50,8 @@ export async function createSchool(pool, {
     }
  
     const school = await client.query(
-      "INSERT INTO schools (name, slug) VALUES ($1, $2) RETURNING id",
-      [name.trim(), slug]
+      "INSERT INTO schools (name, slug, currency) VALUES ($1, $2, $3) RETURNING id",
+      [name.trim(), slug, currency]
     );
     const schoolId = school.rows[0].id;
  

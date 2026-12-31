@@ -27,6 +27,7 @@ export async function seedHilltop(pool) {
   const { schoolId, termId, subjectIds } = await createSchool(pool, {
     name: HILLTOP.name,
     slug: HILLTOP.slug,
+    currency: "GBP",
     adminName: admin.name,
     adminEmail: admin.email,
     adminPassword: admin.password,

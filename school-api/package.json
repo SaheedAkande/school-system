@@ -11,6 +11,7 @@
     "test": "node --env-file=.env --test --test-concurrency=1 --test-reporter=spec",
     "seed:demo": "node --env-file=.env src/db/seedDemoUsersCli.js",
     "seed:hilltop": "node --env-file=.env src/db/seedHilltopCli.js",
+    "seed:fees": "node --env-file=.env src/db/seedFeesCli.js",
     "school:create": "node --env-file=.env src/db/schoolCreateCli.js",
     "school:delete": "node --env-file=.env src/db/schoolDeleteCli.js"
   },

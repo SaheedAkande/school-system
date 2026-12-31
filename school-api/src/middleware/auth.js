@@ -39,7 +39,9 @@ export function attachTenant(stores) {
         academics: stores.academicStore.forSchool(id),
         scores: stores.scoreStore.forSchool(id),
         attendance: stores.attendanceStore.forSchool(id),
-        announcements: stores.announcementStore.forSchool(id)
+        announcements: stores.announcementStore.forSchool(id),
+        ledger: stores.ledgerStore.forSchool(id),
+        payments: stores.paymentStore.forSchool(id)
       };
     }
     next();

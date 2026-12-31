@@ -1,6 +1,8 @@
 import { createAcademicStore } from "./academicStore.js";
 import { createAnnouncementStore } from "./announcementStore.js";
 import { createAttendanceStore } from "./attendanceStore.js";
+import { createLedgerStore } from "./ledgerStore.js";
+import { createPaymentStore } from "./paymentStore.js";
 import { createSchoolStore } from "./schoolStore.js";
 import { createScoreStore } from "./scoreStore.js";
 import { createSessionStore } from "./sessionStore.js";
@@ -17,6 +19,8 @@ export function createStores(pool) {
     academicStore: createAcademicStore({ pool }),
     scoreStore: createScoreStore({ pool }),
     attendanceStore: createAttendanceStore({ pool }),
-    announcementStore: createAnnouncementStore({ pool })
+    announcementStore: createAnnouncementStore({ pool }),
+    ledgerStore: createLedgerStore({ pool }),
+    paymentStore: createPaymentStore({ pool })
   };
 }

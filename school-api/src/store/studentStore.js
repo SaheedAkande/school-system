@@ -6,7 +6,8 @@ export function createStudentStore({ pool }) {
     if (typeof schoolId !== "string" || schoolId === "") {
       throw new Error("A school id is required");
     }
- 
+  }
+}
     async function get(id) {
       const result = await pool.query(
         "SELECT id, full_name FROM students WHERE id = $1 AND school_id = $2",
@@ -59,16 +60,18 @@ export function createStudentStore({ pool }) {
     }
  
     // Scores, attendance and enrolments disappear too (ON DELETE CASCADE)
+     // Returns "deleted", "not-found" or "has-records". A student with fee records
+    // (charges or payments) cannot be deleted: the school's books must stay complete.
     async function remove(id) {
+      const money = await pool.query(
+        "SELECT (SELECT COUNT(*) FROM ledger_entries WHERE student_id = $1 AND school_id = $2) + " +
+          "(SELECT COUNT(*) FROM payments WHERE student_id = $1 AND school_id = $2) AS n",
+        [id, schoolId]
+      );
+      if (Number(money.rows[0].n) > 0) return "has-records";
       const result = await pool.query(
         "DELETE FROM students WHERE id = $1 AND school_id = $2",
         [id, schoolId]
       );
-      return result.rowCount > 0;
+      return result.rowCount > 0 ? "deleted" : "not-found";
     }
- 
-    return { get, list, listWithClasses, create, rename, remove };
-  }
- 
-  return { forSchool };
-}

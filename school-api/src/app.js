@@ -12,6 +12,11 @@ import { subjectsRouter } from "./routes/subjects.js";
 import { termsRouter } from "./routes/terms.js";
 import { classesRouter } from "./routes/classes.js";
 import { announcementsRouter } from "./routes/announcements.js";
+import { feesRouter } from "./routes/fees.js";
+import { accountsRouter } from "./routes/accounts.js";
+import { paymentsRouter, sandboxRouter } from "./routes/payments.js";
+import { createPaymentService } from "./payments/paymentService.js";
+import { createSandboxProvider } from "./payments/provider.js";
  
 // Builds the app but does NOT start listening, so tests can reuse it.
 // `stores` is everything createStores() returns. There is no "current school"
@@ -22,15 +27,26 @@ export function createApp({
   sessionHours = 8,
   cookieSecure = false,
   limiter = createLoginLimiter(),
-  logRequests = true
+  logRequests = true,
+  paymentProvider = createSandboxProvider({ secret: "dev-only-secret-change-me" })
 }) {
-  const { schoolStore, userStore, sessionStore } = stores;
+  const { schoolStore, userStore, sessionStore, paymentStore } = stores;
+  const paymentService = createPaymentService({ paymentStore, provider: paymentProvider });
   const app = express();
   app.disable("x-powered-by");
  
   if (logRequests) app.use(requestLogger);
   app.use(cors(clientOrigin));
-  app.use(express.json({ limit: "100kb" }));
+  // "verify" keeps the exact bytes that arrived. A webhook signature is checked
+  // against those raw bytes, so we must not lose them when the JSON is parsed.
+  app.use(
+    express.json({
+      limit: "100kb",
+      verify: (req, res, buffer) => {
+        req.rawBody = buffer;
+      }
+    })
+  );
   app.use(requireSameOrigin(clientOrigin));
   app.use(sessionLoader({ sessionStore, userStore }));
   app.use(attachTenant(stores));
@@ -47,7 +63,9 @@ export function createApp({
   // Everything below needs a signed-in user, and only ever sees THEIR school
   app.get("/api/school", requireAuth, async (req, res) => {
     const term = await req.db.academics.getCurrentTerm();
-    res.json({ school: { name: req.user.school.name, term: term ? term.name : "" } });
+    res.json({
+      school: { name: req.user.school.name, term: term ? term.name : "", currency: req.user.school.currency }
+    });
   });
   app.use("/api/me", meRouter());
   app.use("/api/students", studentsRouter());
@@ -56,6 +74,12 @@ export function createApp({
   app.use("/api/classes", classesRouter());
   app.use("/api/announcements", announcementsRouter());
   app.use("/api/users", usersRouter());
+  app.use("/api/fees", feesRouter());
+  app.use("/api/accounts", accountsRouter({ paymentService }));
+  app.use("/api/payments", paymentsRouter({ paymentService }));
+  if (paymentProvider.name === "sandbox") {
+    app.use("/api/sandbox", sandboxRouter({ provider: paymentProvider, paymentService, paymentStore }));
+  }
  
   // These two MUST come last
   app.use(notFound);

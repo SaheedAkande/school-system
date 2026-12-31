@@ -55,8 +55,11 @@ export function studentsRouter() {
   });
  
   router.delete("/:id", requireRole("admin"), async (req, res) => {
-    const removed = await req.db.students.remove(req.params.id);
-    if (!removed) throw new HttpError(404, "Student not found");
+    const outcome = await req.db.students.remove(req.params.id);
+    if (outcome === "not-found") throw new HttpError(404, "Student not found");
+    if (outcome === "has-records") {
+      throw new HttpError(409, "This student has fee records, so they cannot be deleted");
+    }
     res.status(204).end();
   });
  

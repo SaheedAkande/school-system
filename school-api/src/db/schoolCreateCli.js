@@ -14,7 +14,8 @@ const { values } = parseArgs({
     slug: { type: "string" },
     term: { type: "string", default: "First Term" },
     "admin-name": { type: "string" },
-    "admin-email": { type: "string" }
+    "admin-email": { type: "string" },
+    currency: { type: "string", default: "USD" }
   }
 });
  
@@ -32,7 +33,8 @@ try {
     termName: values.term,
     adminName: values["admin-name"],
     adminEmail: values["admin-email"],
-    adminPassword: temporaryPassword
+    adminPassword: temporaryPassword,
+    currency: values.currency
   });
   console.log("Created school:", values.name, "(school code: " + values.slug + ")");
   console.log("Administrator:", values["admin-email"]);

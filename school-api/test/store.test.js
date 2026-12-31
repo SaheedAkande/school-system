@@ -44,15 +44,15 @@ test("the student store lists, creates, renames and removes", async () => {
   assert.equal((await students.get(made.id)).name, "Ada Lovelace");
   assert.equal(await students.rename(made.id, "Ada King"), true);
   assert.equal(await students.rename("missing", "x"), false);
-  assert.equal(await students.remove(made.id), true);
-  assert.equal(await students.remove(made.id), false);
+  assert.equal(await students.remove(made.id), "deleted");
+  assert.equal(await students.remove(made.id), "not-found");
 });
  
 test("a store for a school that has nothing in it finds nothing", async () => {
   const empty = stores.studentStore.forSchool("no-such-school-id");
   assert.deepEqual(await empty.list(), []);
   assert.equal(await empty.get("s1"), null);
-  assert.equal(await empty.remove("s1"), false);
+  assert.equal(await empty.remove("s1"), "not-found");;
 });
  
 test("class scores come back with one score per subject, and null for a missing one", async () => {

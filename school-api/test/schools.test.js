@@ -70,7 +70,7 @@ test("a new school starts empty, and its administrator can set it up", async () 
   });
 
   assert.deepEqual((await app.as(sam, "GET", "/api/students")).body.students, []);
-  assert.deepEqual((await app.as(sam, "GET", "/api/school")).body.school, { name: "Riverside School", term: "First Term" });
+  assert.deepEqual((await app.as(sam, "GET", "/api/school")).body.school, { name: "Riverside School", term: "First Term", currency: "USD" });
   assert.equal((await app.as(sam, "GET", "/api/subjects")).body.subjects.length, 5);
   assert.equal((await app.as(sam, "GET", "/api/classes")).body.classes.length, 0);
 

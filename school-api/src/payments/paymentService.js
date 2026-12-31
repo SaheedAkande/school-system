@@ -10,12 +10,13 @@ export function createPaymentService({ paymentStore, provider }) {
     if (idempotencyKey) {
       const existing = await db.payments.getByIdempotencyKey(idempotencyKey);
       if (existing) {
-        return { payment: existing, checkoutUrl: provider.createCheckout({ reference: existing.reference }).checkoutUrl, duplicate: true };
+        const { checkoutUrl } = await provider.createCheckout({ reference: existing.reference });
+        return { payment: existing, checkoutUrl, duplicate: true };
       }
     }
     const reference = "pay_" + randomBytes(18).toString("base64url");
     const payment = await db.payments.createPending({ studentId, amountMinor, reference, createdBy, idempotencyKey });
-    const { checkoutUrl } = provider.createCheckout({ reference, amountMinor, currency });
+    const { checkoutUrl } = await provider.createCheckout({ reference, amountMinor, currency });
     return { payment, checkoutUrl, duplicate: false };
   }
  

@@ -6,8 +6,7 @@ export function createStudentStore({ pool }) {
     if (typeof schoolId !== "string" || schoolId === "") {
       throw new Error("A school id is required");
     }
-  }
-}
+
     async function get(id) {
       const result = await pool.query(
         "SELECT id, full_name FROM students WHERE id = $1 AND school_id = $2",
@@ -75,3 +74,9 @@ export function createStudentStore({ pool }) {
       );
       return result.rowCount > 0 ? "deleted" : "not-found";
     }
+
+    return { get, list, listWithClasses, create, rename, remove };
+  }
+
+  return { forSchool };
+}

@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { seedDatabase } from "../src/db/seed.js";
 import { seedDemoUsers } from "../src/db/seedDemoUsers.js";
 import { seedHilltop } from "../src/db/seedHilltop.js";
+import { seedFees } from "../src/db/seedFees.js";
  
 // Password hashing is deliberately slow. In tests we make it fast.
 process.env.SCRYPT_N = process.env.SCRYPT_N || "4096";
@@ -29,11 +30,12 @@ export async function createTestPool() {
  
 // Empties every table, then loads the sample school and its demo accounts.
 // Pass { hilltop: true } to ALSO create the second school.
-export async function resetAndSeed(pool, { hilltop = false } = {}) {
+export async function resetAndSeed(pool, { hilltop = false, fees = false } = {}) {
     const tables = [
-    "sessions", "announcements", "attendance", "teaching_assignments", "enrollments",
-    "scores", "parent_students", "students", "users", "subjects", "classes", "terms", "schools"
-  ];
+  "payment_events", "ledger_entries", "payments", "fee_items", "counters",
+  "sessions", "announcements", "attendance", "teaching_assignments", "enrollments",
+  "scores", "parent_students", "students", "users", "subjects", "classes", "terms", "schools"
+];
   for (const table of tables) {
     await pool.query("DELETE FROM " + table);
   }
@@ -41,5 +43,9 @@ export async function resetAndSeed(pool, { hilltop = false } = {}) {
   await seedDemoUsers(pool, { schoolSlug: config.demoSchoolSlug });
   if (hilltop) {
     await seedHilltop(pool);
+  }
+    if (fees) {
+    await seedFees(pool, { schoolSlug: config.demoSchoolSlug });
+    if (hilltop) await seedFees(pool, { schoolSlug: "hilltop" });
   }
 }

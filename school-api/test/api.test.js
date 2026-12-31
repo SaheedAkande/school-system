@@ -26,7 +26,7 @@ test("GET /api/health says ok, even without signing in", async () => {
  
 test("GET /api/school returns the school and the current term", async () => {
   const res = await api("GET", "/api/school");
-  assert.deepEqual(res.body.school, { name: "My School", term: "First Term" });
+  assert.deepEqual(res.body.school, { name: "My School", term: "First Term", currency: "USD" });
 });
  
 test("GET /api/students lists every student with their class", async () => {

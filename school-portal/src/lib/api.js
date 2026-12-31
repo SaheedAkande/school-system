@@ -28,10 +28,11 @@ export async function request(url, options) {
   return data;
 }
  
-export function sendJson(method, body) {
+// extraHeaders is for things like { "Idempotency-Key": "..." }
+export function sendJson(method, body, extraHeaders = {}) {
   return {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body)
   };
 }

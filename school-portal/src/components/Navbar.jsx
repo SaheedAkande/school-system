@@ -9,6 +9,7 @@ const LINKS = [
   { to: "/students", label: "Students", roles: ["admin"] },
   { to: "/setup", label: "Setup", roles: ["admin"] },
   { to: "/users", label: "Users", roles: ["admin"] },
+  { to: "/fees", label: "Fees", roles: ["admin"] },
   { to: "/announcements", label: "News", roles: ALL },
   { to: "/change-password", label: "Password", roles: ALL }
 ];

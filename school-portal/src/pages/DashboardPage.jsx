@@ -3,19 +3,19 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useSchool } from "../context/SchoolContext.jsx";
 import { request } from "../lib/api.js";
- 
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { school } = useSchool();
   const [items, setItems] = useState(null); // classes (staff) or students (parents and students)
   const [news, setNews] = useState([]);
   const [error, setError] = useState("");
- 
+
   const isStaff = user.role === "admin" || user.role === "teacher";
- 
+
   useEffect(() => {
     let cancelled = false;
- 
+
     async function load() {
       try {
         const [main, announcements] = await Promise.all([
@@ -30,23 +30,23 @@ export default function DashboardPage() {
         if (!cancelled) setError(err.message);
       }
     }
- 
+
     load();
     return () => {
       cancelled = true;
     };
   }, [isStaff]);
- 
+
   if (error) return <p className="container error">{error}</p>;
   if (items === null) return <p className="container">Loading...</p>;
- 
+
   return (
     <main className="container">
       <h2>Welcome, {user.name}</h2>
       <p className="note">
         {school.name} - {school.term}
       </p>
- 
+
       {isStaff ? (
         <>
           <h3>{user.role === "admin" ? "All classes" : "Your classes"}</h3>
@@ -74,15 +74,22 @@ export default function DashboardPage() {
           )}
           <div className="card-grid">
             {items.map((student) => (
-              <Link key={student.id} className="card" to={"/students/" + student.id + "/report"}>
+              <div key={student.id} className="card">
                 <h3>{student.name}</h3>
                 <p>{student.className ?? "Not in a class yet"}</p>
-              </Link>
+                <Link to={"/students/" + student.id + "/report"}>Report card</Link>
+                {user.role === "parent" && (
+                  <>
+                    {" "}
+                    <Link to={"/accounts/" + student.id}>Fees</Link>
+                  </>
+                )}
+              </div>
             ))}
           </div>
         </>
       )}
- 
+
       <h3 className="section-gap">Latest news</h3>
       {news.length === 0 && <p className="note">Nothing new.</p>}
       {news.map((item) => (

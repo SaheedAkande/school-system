@@ -17,6 +17,11 @@ import SetupPage from "./pages/SetupPage.jsx";
 import ClassSetupPage from "./pages/ClassSetupPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
+import FeesPage from "./pages/FeesPage.jsx";
+import AccountPage from "./pages/AccountPage.jsx";
+import SandboxCheckoutPage from "./pages/SandboxCheckoutPage.jsx";
+import PaymentResultPage from "./pages/PaymentResultPage.jsx";
+import ReceiptPage from "./pages/ReceiptPage.jsx";
 
 export default function App() {
   return (
@@ -36,6 +41,14 @@ export default function App() {
           <Route path="/students/:id/report" element={<ReportCardPage />} />
           <Route path="/announcements" element={<AnnouncementsPage />} />
 
+          {/* Administrators and parents: fees and payments */}
+          <Route element={<ProtectedRoute allowedRoles={["admin", "parent"]} />}>
+            <Route path="/accounts/:studentId" element={<AccountPage />} />
+            <Route path="/pay/sandbox/:reference" element={<SandboxCheckoutPage />} />
+            <Route path="/payments/:id/result" element={<PaymentResultPage />} />
+            <Route path="/payments/:id/receipt" element={<ReceiptPage />} />
+          </Route>
+
           {/* Staff only */}
           <Route element={<ProtectedRoute allowedRoles={["admin", "teacher"]} />}>
             <Route path="/classes/:id" element={<ClassPage />} />
@@ -45,6 +58,7 @@ export default function App() {
 
           {/* Administrators only */}
           <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
+            <Route path="/fees" element={<FeesPage />} />
             <Route path="/students" element={<StudentsPage />} />
             <Route path="/setup" element={<SetupPage />} />
             <Route path="/setup/classes/:id" element={<ClassSetupPage />} />

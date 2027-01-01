@@ -17,6 +17,11 @@ import { accountsRouter } from "./routes/accounts.js";
 import { paymentsRouter, sandboxRouter } from "./routes/payments.js";
 import { createPaymentService } from "./payments/paymentService.js";
 import { createSandboxProvider } from "./payments/provider.js";
+import { notificationsRouter } from "./routes/notifications.js";
+import { liveClassesRouter } from "./routes/liveClasses.js";
+import { createNotifier } from "./notify/notifier.js";
+import { createUnsubscriber } from "./notify/unsubscribe.js";
+import { createJitsiLinkProvider } from "./video/provider.js";
  
 // Builds the app but does NOT start listening, so tests can reuse it.
 // `stores` is everything createStores() returns. There is no "current school"
@@ -28,10 +33,28 @@ export function createApp({
   cookieSecure = false,
   limiter = createLoginLimiter(),
   logRequests = true,
-  paymentProvider = createSandboxProvider({ secret: "dev-only-secret-change-me" })
+  paymentProvider = createSandboxProvider({ secret: "dev-only-secret-change-me" }),
+  // "clock" says what time it is. Tests give it a time they control.
+  clock = () => new Date(),
+  notifySecret = "dev-only-notify-secret-change-me",
+  publicUrl = clientOrigin,
+  videoProvider = createJitsiLinkProvider()
 }) {
-  const { schoolStore, userStore, sessionStore, paymentStore } = stores;
-  const paymentService = createPaymentService({ paymentStore, provider: paymentProvider });
+  const { schoolStore, userStore, sessionStore, paymentStore, notificationStore } = stores;
+  const notifier = createNotifier({ stores, secret: notifySecret, publicUrl });
+ 
+  // After money arrives, queue a "payment received" message. If that fails, the
+  // payment still stands: it is already safely in the ledger.
+  async function afterPayment({ user, schoolId, paymentId }) {
+    try {
+      const id = user ? user.schoolId : schoolId;
+      const school = user ? user.school : await notificationStore.outbox.schoolInfo(id);
+      await notifier.paymentReceived({ schoolId: id, school, paymentId, now: clock() });
+    } catch (error) {
+      console.error("Could not queue the payment notice:", error);
+    }
+  }
+  const paymentService = createPaymentService({ paymentStore, provider: paymentProvider, onSucceeded: afterPayment });
   const app = express();
   app.disable("x-powered-by");
  
@@ -68,15 +91,17 @@ export function createApp({
     });
   });
   app.use("/api/me", meRouter());
-  app.use("/api/students", studentsRouter());
+  app.use("/api/students", studentsRouter({ clock }));
   app.use("/api/subjects", subjectsRouter());
   app.use("/api/terms", termsRouter());
   app.use("/api/classes", classesRouter());
-  app.use("/api/announcements", announcementsRouter());
+  app.use("/api/announcements", announcementsRouter({ notifier, clock }));
   app.use("/api/users", usersRouter());
-  app.use("/api/fees", feesRouter());
-  app.use("/api/accounts", accountsRouter({ paymentService }));
+  app.use("/api/fees", feesRouter({ notifier, clock }));
+  app.use("/api/accounts", accountsRouter({ paymentService, afterPayment }));
   app.use("/api/payments", paymentsRouter({ paymentService }));
+  app.use("/api/notifications", notificationsRouter({ unsubscribe: createUnsubscriber({ stores, secret: notifySecret }), clock }));
+  app.use("/api/live-classes", liveClassesRouter({ clock, video: videoProvider, notifier }));
   if (paymentProvider.name === "sandbox") {
     app.use("/api/sandbox", sandboxRouter({ provider: paymentProvider, paymentService, paymentStore }));
   }

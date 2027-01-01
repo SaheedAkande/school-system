@@ -32,10 +32,11 @@ export async function createTestPool() {
 // Pass { hilltop: true } to ALSO create the second school.
 export async function resetAndSeed(pool, { hilltop = false, fees = false } = {}) {
     const tables = [
-  "payment_events", "ledger_entries", "payments", "fee_items", "counters",
-  "sessions", "announcements", "attendance", "teaching_assignments", "enrollments",
-  "scores", "parent_students", "students", "users", "subjects", "classes", "terms", "schools"
-];
+    "live_classes", "notifications", "notification_prefs",
+    "payment_events", "ledger_entries", "payments", "fee_items", "counters",
+    "sessions", "announcements", "attendance", "teaching_assignments", "enrollments",
+    "scores", "parent_students", "students", "users", "subjects", "classes", "terms", "schools"
+  ];
   for (const table of tables) {
     await pool.query("DELETE FROM " + table);
   }

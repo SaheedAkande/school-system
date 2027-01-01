@@ -15,6 +15,12 @@ export const config = {
   // "sandbox" pretends to be a payment provider. A real server must use a real one.
   paymentProvider: process.env.PAYMENT_PROVIDER || "sandbox",
   paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || "dev-only-secret-change-me",
+  // Email and notification settings
+  notifySecret: process.env.NOTIFY_SECRET || "dev-only-notify-secret-change-me",
+  publicUrl: process.env.PUBLIC_URL || process.env.CLIENT_ORIGIN || "http://localhost:5173",
+  workerEnabled: process.env.WORKER_ENABLED !== "false",
+  workerIntervalSeconds: Number(process.env.WORKER_INTERVAL_SECONDS) || 30,
+  messageProvider: process.env.MESSAGE_PROVIDER || "console",
   // Only used by the seed scripts and tests that build the sample school.
   // The running server does not know about any particular school.
   demoSchoolSlug: "my-school"

@@ -5,7 +5,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { HttpError } from "../utils/httpError.js";
  
 // The school office's money tools. Administrators only.
-export function feesRouter() {
+export function feesRouter({ notifier, clock }) {
   const router = express.Router();
   router.use(requireAuth, requireRole("admin"));
  
@@ -70,6 +70,16 @@ export function feesRouter() {
     const students = await req.db.ledger.balances(term.id);
     const totalOwedMinor = students.reduce((sum, s) => sum + (s.balanceMinor > 0 ? s.balanceMinor : 0), 0);
     res.json({ currency: req.user.school.currency, students, totalOwedMinor });
+  });
+
+    // Queue fee reminders for parents of pupils who owe money.
+  router.post("/reminders", async (req, res) => {
+    const term = await resolveTerm(req, req.body?.termId);
+    res.json(await notifier.feeReminders({
+      user: req.user,
+      termId: term.id,
+      now: clock()
+    }));
   });
  
   // Undo an entry by adding its opposite. The original stays on the record.

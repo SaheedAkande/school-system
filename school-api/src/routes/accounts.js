@@ -6,7 +6,7 @@ import { HttpError } from "../utils/httpError.js";
  
 // A pupil's fee account. Administrators see any. A parent sees their own children's.
 // (Teachers and students are refused: fees are a family matter.)
-export function accountsRouter({ paymentService }) {
+export function accountsRouter({ paymentService, afterPayment }) {
   const router = express.Router();
   router.use(requireAuth, requireRole("admin", "parent"));
  
@@ -65,8 +65,10 @@ export function accountsRouter({ paymentService }) {
       createdBy: req.user.id,
       idempotencyKey: key
     });
+    await afterPayment({ user: req.user, paymentId: payment.id });
     res.status(201).json({ payment, duplicate: false });
   });
+  
  
   // ---------- a discount, a waiver, or an extra charge ----------
   router.post("/:studentId/adjustments", requireRole("admin"), async (req, res) => {

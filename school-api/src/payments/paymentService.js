@@ -3,7 +3,7 @@ import { HttpError } from "../utils/httpError.js";
  
 // The two payment jobs that need more than one store:
 //   start an online payment, and process a message from the provider.
-export function createPaymentService({ paymentStore, provider }) {
+export function createPaymentService({ paymentStore, provider, onSucceeded = async () => {} }) {
   // Starts an online payment. The AMOUNT is decided here, on the server, and
   // stored. The provider's later message is checked against it.
   async function initiate(db, { studentId, amountMinor, createdBy, idempotencyKey, currency }) {
@@ -38,13 +38,18 @@ export function createPaymentService({ paymentStore, provider }) {
     }
  
     const result = await paymentStore.forSchool(found.schoolId).applyEvent({
-      provider: provider.name,
-      eventId: event.eventId,
-      paymentId: found.payment.id,
-      outcome: event.outcome,
-      amountMinor: event.amountMinor
-    });
-    return { received: true, result };
+  provider: provider.name,
+  eventId: event.eventId,
+  paymentId: found.payment.id,
+  outcome: event.outcome,
+  amountMinor: event.amountMinor
+});
+
+if (result === "succeeded") {
+  await onSucceeded({ schoolId: found.schoolId, paymentId: found.payment.id });
+}
+
+return { received: true, result };
   }
  
   return { initiate, handleWebhook };

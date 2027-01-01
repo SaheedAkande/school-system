@@ -3,28 +3,52 @@ import http from "node:http";
 import { createApp } from "../src/app.js";
 import { createLoginLimiter } from "../src/auth/loginLimiter.js";
 import { createSandboxProvider } from "../src/payments/provider.js";
+import { createJobRunner } from "../src/jobs/runner.js";
+import { createNotifier } from "../src/notify/notifier.js";
+import { createMemoryProvider } from "../src/notify/providers.js";
+import { createJitsiLinkProvider } from "../src/video/provider.js";
 import { createStores } from "../src/store/index.js";
 import { createTestPool, resetAndSeed } from "./testDb.js";
  
 export const CLIENT = "http://localhost:5173";
 export const WEBHOOK_SECRET = "test-webhook-secret";
 export const provider = createSandboxProvider({ secret: WEBHOOK_SECRET });
+export const NOTIFY_SECRET = "test-notify-secret";
+export const START_TIME = "2026-11-02T08:00:00.000Z"; // every test starts at this moment
  
 export async function startTestApp({ makeLimiter = () => createLoginLimiter() } = {}) {
   const pool = await createTestPool();
  
   // Resetting the database creates NEW school rows with new ids. The stores
   // remember things per school, so after every reset we build fresh ones.
+  // A clock we control, and message providers that remember what they were asked to send
+  const clock = { now: new Date(START_TIME), set(date) { clock.now = new Date(date); }, advance(minutes) { clock.now = new Date(clock.now.getTime() + minutes * 60000); } };
+  const mail = createMemoryProvider("email");
+  const sms = createMemoryProvider("sms");
+  const video = createJitsiLinkProvider({ baseUrl: "https://video.example.test" });
   let handler;
+  let stores;
+  let tick;
   async function reset(options) {
     await resetAndSeed(pool, options);
+    clock.set(START_TIME);
+    mail.reset();
+    sms.reset();
+    stores = createStores(pool);
     handler = createApp({
-      stores: createStores(pool),
+      stores,
       clientOrigin: CLIENT,
       limiter: makeLimiter(),
       paymentProvider: provider,
+      clock: () => clock.now,
+      notifySecret: NOTIFY_SECRET,
+      publicUrl: CLIENT,
+      videoProvider: video,
       logRequests: false
     });
+    const notifier = createNotifier({ stores, secret: NOTIFY_SECRET, publicUrl: CLIENT });
+    const runner = createJobRunner({ notifier, outbox: stores.notificationStore.outbox, providers: { email: mail, sms }, clock: () => clock.now });
+    tick = (when) => runner.tick(when ?? clock.now);
   }
   await reset();
  
@@ -93,5 +117,10 @@ export async function startTestApp({ makeLimiter = () => createLoginLimiter() } 
     await pool.end();
   }
  
-  return { call, as, login, demoPeople, classId, reset, stop, pool, baseUrl };
+  return {
+    call, as, login, demoPeople, classId, reset, stop, pool, baseUrl,
+    clock, mail, sms, video,
+    get stores() { return stores; },
+    tick: (when) => tick(when)
+  };
 }

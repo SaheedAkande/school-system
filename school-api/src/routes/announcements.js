@@ -12,7 +12,7 @@ const CAN_READ = {
   student: ["everyone", "students"]
 };
  
-export function announcementsRouter() {
+export function announcementsRouter({ notifier, clock }) {
   const router = express.Router();
   router.use(requireAuth);
  
@@ -31,13 +31,30 @@ export function announcementsRouter() {
     if (!AUDIENCES.includes(audience)) {
       throw new HttpError(400, "Audience must be one of: " + AUDIENCES.join(", "));
     }
+    if (req.body.sendEmail !== undefined && typeof req.body.sendEmail !== "boolean") {
+  throw new HttpError(400, "sendEmail must be true or false");
+   }
     const created = await req.db.announcements.create({
       authorId: req.user.id,
       audience,
       title: title.trim(),
       body: body.trim()
     });
-    res.status(201).json({ announcement: created });
+    let notified = null;
+
+if (req.body.sendEmail === true) {
+  try {
+    notified = await notifier.announcement({
+      user: req.user,
+      announcement: created,
+      now: clock()
+    });
+  } catch (error) {
+    console.error("Could not queue the announcement messages:", error);
+  }
+}
+
+res.status(201).json({ announcement: created, notified });
   });
  
   // Only the author or an administrator may delete. One that this person

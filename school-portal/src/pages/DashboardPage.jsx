@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -7,7 +8,7 @@ import { request } from "../lib/api.js";
 export default function DashboardPage() {
   const { user } = useAuth();
   const { school } = useSchool();
-  const [items, setItems] = useState(null); // classes (staff) or students (parents and students)
+  const [items, setItems] = useState(null);
   const [news, setNews] = useState([]);
   const [error, setError] = useState("");
 
@@ -22,6 +23,7 @@ export default function DashboardPage() {
           request(isStaff ? "/api/classes" : "/api/me/students"),
           request("/api/announcements")
         ]);
+
         if (!cancelled) {
           setItems(isStaff ? main.classes : main.students);
           setNews(announcements.announcements.slice(0, 3));
@@ -32,6 +34,7 @@ export default function DashboardPage() {
     }
 
     load();
+
     return () => {
       cancelled = true;
     };
@@ -43,6 +46,7 @@ export default function DashboardPage() {
   return (
     <main className="container">
       <h2>Welcome, {user.name}</h2>
+
       <p className="note">
         {school.name} - {school.term}
       </p>
@@ -50,6 +54,7 @@ export default function DashboardPage() {
       {isStaff ? (
         <>
           <h3>{user.role === "admin" ? "All classes" : "Your classes"}</h3>
+
           {items.length === 0 && (
             <p className="note">
               {user.role === "admin"
@@ -57,6 +62,7 @@ export default function DashboardPage() {
                 : "You have not been assigned to a class yet. Please ask the administrator."}
             </p>
           )}
+
           <div className="card-grid">
             {items.map((cls) => (
               <Link key={cls.id} className="card" to={"/classes/" + cls.id}>
@@ -69,21 +75,37 @@ export default function DashboardPage() {
       ) : (
         <>
           <h3>{items.length > 1 ? "Your children" : "Your report card"}</h3>
+
           {items.length === 0 && (
-            <p className="note">No student is linked to your account yet. Please ask the school office.</p>
+            <p className="note">
+              No student is linked to your account yet. Please ask the school office.
+            </p>
           )}
+
           <div className="card-grid">
             {items.map((student) => (
               <div key={student.id} className="card">
                 <h3>{student.name}</h3>
+
                 <p>{student.className ?? "Not in a class yet"}</p>
-                <Link to={"/students/" + student.id + "/report"}>Report card</Link>
-                {user.role === "parent" && (
-                  <>
-                    {" "}
-                    <Link to={"/accounts/" + student.id}>Fees</Link>
-                  </>
-                )}
+
+                <div className="dashboard-actions">
+                  <Link
+                    className="button small"
+                    to={"/students/" + student.id + "/report"}
+                  >
+                    Report card
+                  </Link>
+
+                  {user.role === "parent" && (
+                    <Link
+                      className="button small"
+                      to={"/accounts/" + student.id}
+                    >
+                      Fees
+                    </Link>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -91,14 +113,19 @@ export default function DashboardPage() {
       )}
 
       <h3 className="section-gap">Latest news</h3>
+
       {news.length === 0 && <p className="note">Nothing new.</p>}
+
       {news.map((item) => (
         <div className="card" key={item.id}>
           <strong>{item.title}</strong>
-          <p className="note">{new Date(item.createdAt).toLocaleDateString()}</p>
+          <p className="note">
+            {new Date(item.createdAt).toLocaleDateString()}
+          </p>
           <p className="pre">{item.body}</p>
         </div>
       ))}
+
       <Link to="/announcements">All news</Link>
     </main>
   );

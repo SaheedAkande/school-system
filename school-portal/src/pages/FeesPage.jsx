@@ -1,8 +1,9 @@
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { request, sendJson } from "../lib/api.js";
 import { formatMoney, parseMoney } from "../lib/money.js";
- 
+
 // The school office: what we charge, billing, and who owes what
 export default function FeesPage() {
   const [data, setData] = useState(null);       // { currency, items, term }
@@ -11,7 +12,7 @@ export default function FeesPage() {
   const [form, setForm] = useState({ name: "", amount: "", classId: "" });
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
- 
+
   async function fetchAll() {
     const [items, owed, cls] = await Promise.all([
       request("/api/fees/items"),
@@ -20,13 +21,13 @@ export default function FeesPage() {
     ]);
     return { items, owed, cls };
   }
- 
+
   function apply({ items, owed, cls }) {
     setData(items);
     setBalances(owed);
     setClasses(cls.classes);
   }
- 
+
   useEffect(() => {
     let cancelled = false;
     async function first() {
@@ -42,7 +43,7 @@ export default function FeesPage() {
       cancelled = true;
     };
   }, []);
- 
+
   async function run(action) {
     try {
       setError("");
@@ -52,7 +53,7 @@ export default function FeesPage() {
       setError(err.message);
     }
   }
- 
+
   function handleAdd(event) {
     event.preventDefault();
     // "1500.50" becomes the whole number 150050. No decimals are ever used.
@@ -67,7 +68,7 @@ export default function FeesPage() {
       setMessage("");
     });
   }
- 
+
   function handleBill() {
     run(async () => {
       const result = await request("/api/fees/bill", sendJson("POST", {}));
@@ -76,11 +77,22 @@ export default function FeesPage() {
       );
     });
   }
- 
+
+  function handleRemind() {
+    run(async () => {
+      const result = await request("/api/fees/reminders", sendJson("POST", {}));
+      setMessage(
+        "Reminders: " + result.queued + " messages are on their way, for " + result.students + " pupils who owe money" +
+          (result.duplicates ? " (" + result.duplicates + " were already sent today)" : "") +
+          (result.notSubscribed ? " (" + result.notSubscribed + " parents have turned them off)." : ".")
+      );
+    });
+  }
+
   if (data === null) return error ? <p className="container error">{error}</p> : <p className="container">Loading...</p>;
- 
+
   const money = (minor) => formatMoney(minor, data.currency);
- 
+
   return (
     <main className="container">
       <h2>Fees</h2>
@@ -88,7 +100,7 @@ export default function FeesPage() {
         {data.term.name} - amounts in {data.currency}
       </p>
       <p className="error">{error}</p>
- 
+
       <h3>What we charge</h3>
       <div className="table-wrap">
         <table>
@@ -124,7 +136,7 @@ export default function FeesPage() {
           </tbody>
         </table>
       </div>
- 
+
       <form onSubmit={handleAdd} className="card section-gap">
         <h3>Add a fee</h3>
         <div className="form-grid">
@@ -152,15 +164,18 @@ export default function FeesPage() {
           Add fee
         </button>
       </form>
- 
+
       <p>
         <button className="button solid" onClick={handleBill}>
           Bill this term
         </button>{" "}
-        <span className="note">Charges every pupil once for each fee that applies to them. Safe to run again.</span>
+        <button className="button" onClick={handleRemind}>
+          Send fee reminders
+        </button>{" "}
+        <span className="note">Billing charges each pupil once. Reminders go to the parents of pupils who owe money, at most once a day each.</span>
       </p>
       {message && <p className="saved">{message}</p>}
- 
+
       <h3 className="section-gap">Who owes what</h3>
       <p>
         Total owed: <strong>{money(balances.totalOwedMinor)}</strong>

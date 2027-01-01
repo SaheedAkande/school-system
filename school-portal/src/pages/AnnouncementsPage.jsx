@@ -1,28 +1,30 @@
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { request, sendJson } from "../lib/api.js";
- 
+
 const AUDIENCES = [
   ["everyone", "Everyone"],
   ["staff", "Staff"],
   ["parents", "Parents"],
   ["students", "Students"]
 ];
- 
+
 export default function AnnouncementsPage() {
   const { user } = useAuth();
   const [items, setItems] = useState(null);
-  const [form, setForm] = useState({ title: "", body: "", audience: "everyone" });
+  const [form, setForm] = useState({ title: "", body: "", audience: "everyone", sendEmail: false });
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
- 
+  const [sentNote, setSentNote] = useState("");
+
   const canPost = user.role === "admin" || user.role === "teacher";
- 
+
   async function load() {
     const data = await request("/api/announcements");
     setItems(data.announcements);
   }
- 
+
   useEffect(() => {
     let cancelled = false;
     async function first() {
@@ -38,19 +40,27 @@ export default function AnnouncementsPage() {
       cancelled = true;
     };
   }, []);
- 
+
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError("");
+    setSentNote("");
     try {
-      await request("/api/announcements", sendJson("POST", form));
-      setForm({ title: "", body: "", audience: "everyone" });
+      const result = await request("/api/announcements", sendJson("POST", form));
+
+      setSentNote(
+        result.notified
+          ? "Posted. " + result.notified.queued + " messages are on their way (" + result.notified.notSubscribed + " people have turned them off)."
+          : "Posted."
+      );
+
+      setForm({ title: "", body: "", audience: "everyone", sendEmail: false });
       await load();
     } catch (err) {
       setFormError(err.message);
     }
   }
- 
+
   async function handleDelete(id) {
     try {
       setError("");
@@ -60,14 +70,14 @@ export default function AnnouncementsPage() {
       setError(err.message);
     }
   }
- 
+
   if (items === null) return error ? <p className="container error">{error}</p> : <p className="container">Loading...</p>;
- 
+
   return (
     <main className="container">
       <h2>News and notices</h2>
       <p className="error">{error}</p>
- 
+
       {items.length === 0 && <p className="note">Nothing here yet.</p>}
       {items.map((item) => (
         <div className="card" key={item.id}>
@@ -86,7 +96,7 @@ export default function AnnouncementsPage() {
           )}
         </div>
       ))}
- 
+
       {canPost && (
         <>
           <h2 className="section-gap">Post a notice</h2>
@@ -111,9 +121,16 @@ export default function AnnouncementsPage() {
               <label htmlFor="body">Message</label>
               <textarea id="body" rows="4" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
             </div>
+
+            <label className="check">
+              <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })} />{" "}
+              Also send this by email (and by text, to people who asked for texts)
+            </label>
+
             <button type="submit" className="button solid">
               Post
             </button>
+            {sentNote && <span className="saved"> {sentNote}</span>}
             <p className="error">{formError}</p>
           </form>
         </>
